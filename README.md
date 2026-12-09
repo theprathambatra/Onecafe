@@ -1,3 +1,23 @@
-# Onecafe
+# Onecafe · Stillroom
 
-Stillroom is a home barista simulator. Design a cup in the atelier, choose a coffee corner and brew into the same vessel. The static site runs from index.html and has no build dependencies.
+A browser-based home barista simulator. Open the Cup Atelier, select the vessel, profile, material, volume, finish and colour, then take that same cup to the counter.
+
+## Run
+
+Serve the repository root with any static HTTP server, for example `python3 -m http.server 8000`. Vercel can import the root as an **Other** static project with no install or build command.
+
+## Current playable build
+
+- A rotatable, hollow 3D vessel with a foot, saucer and type-dependent handle. WebGL and software rendering share the same parametric mesh.
+- Three photo-based rooms. The espresso machine, frother, filter and pitchers are original rendered models. Their source is in `art/equipment.py`.
+- Espresso with dose, grind, yield and a manual stop. Frothed coffee with milk selection and timed aeration. Filter kaapi with separately measured decoction and milk.
+- A cup-capacity limit, recipe feedback, a local brew journal, sound and display settings. The counter pauses during dialogs and when the document is hidden.
+- Desktop and touch controls. Drag or use the arrow keys on the preview to rotate. During a mobile pour, the stage includes an additional stop control.
+
+## Art and rendering
+
+`renderer.js` constructs the cup and liquid surface, projects the cup into the equipment scene and draws with the available graphics backend. `station-layout.js` records the projected cup and spout positions. To regenerate equipment images and calibration together, run `blender -b -P art/equipment.py` from the repository root.
+
+## Next playable pieces
+
+The room currently uses fixed photographic views. Free movement, interactive grinding and tamping, steam-wand milk texturing and free-pour latte art are future increments. Preserve the selected vessel in each new brewing interaction.
