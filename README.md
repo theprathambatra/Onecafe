@@ -9,8 +9,8 @@ Serve the repository root with any static HTTP server, for example `python3 -m h
 ## Current playable build
 
 - A rotatable, hollow 3D vessel with a foot, saucer and type-dependent handle. WebGL and software rendering share the same parametric mesh.
-- Three photo-based rooms. The espresso machine, frother, filter and pitchers are original rendered models. Their source is in `art/equipment.py`.
-- Espresso with dose, grind, yield and a manual stop. Frothed coffee with milk selection and timed aeration. Filter kaapi with separately measured decoction and milk.
+- Three photo-based rooms. The espresso machine, frother, filter and pitchers are original rendered models. Their source is in `art/equipment.py`. The grinder, basket and tamper are modelled in `art/preparation.py`.
+- Espresso with hand grinding on a scale, adjustable tamp angle, portafilter seating, yield and a manual stop. A quick pull is also available. Frothed coffee with milk selection and timed aeration. Filter kaapi with separately measured decoction and milk.
 - A cup-capacity limit, recipe feedback, a local brew journal, sound and display settings. The counter pauses during dialogs and when the document is hidden.
 - Desktop and touch controls. Drag or use the arrow keys on the preview to rotate. During a mobile pour, the stage includes an additional stop control.
 
@@ -20,4 +20,4 @@ Serve the repository root with any static HTTP server, for example `python3 -m h
 
 ## Next playable pieces
 
-The room currently uses fixed photographic views. Free movement, interactive grinding and tamping, steam-wand milk texturing and free-pour latte art are future increments. Preserve the selected vessel in each new brewing interaction.
+The room currently uses fixed photographic views. Free movement, steam-wand milk texturing and free-pour latte art are future increments. Preserve the selected vessel in each new brewing interaction.

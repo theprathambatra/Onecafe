@@ -56,11 +56,16 @@ function showStudio(){
 function summary(){return cup.colour+' '+cup.shape+' · '+cup.material+' · '+cup.size+' ml'}
 const equipment = {'Espresso':'espresso-station', 'Frothed coffee':'frother-station', 'Filter kaapi':'filter-station'};
 const settings = {dose:18, grind:'Medium', milk:'Whole milk', blend:'Balanced'};
+let preparedPuck=null;
 let pausedAt=0,aeration=0, decoction=0, ready=false, taste='', servedAt=0, motor=null;
 function recipeTarget(){return recipe==='Espresso'?settings.dose*2:recipes[recipe].target}
 function concentrate(){return {Light:25,Balanced:38,Bold:50}[settings.blend]}
 function brewRate(){
-  if(recipe==='Espresso')return {Fine:4.0,Medium:6,Coarse:9.0}[settings.grind]*18/settings.dose;
+  if(recipe==='Espresso'){
+    const mass=preparedPuck?.mass??settings.dose;
+    const unevenFlow=1+Math.abs(preparedPuck?.tilt??0)*.046;
+    return {Fine:4.0,Medium:6,Coarse:9.0}[settings.grind]*18/mass*unevenFlow;
+  }
   if(recipe==='Filter kaapi'&&phase==='decoction')return 12;
   return recipe==='Frothed coffee'?26:18;
 }
@@ -78,18 +83,19 @@ function setMotor(mode){
   if(motor){try{motor.stop();motor.disconnect()}catch{}motor=null}
   if(!sound||!ac||!mode)return;
   const filter=ac.createBiquadFilter(),gain=ac.createGain();
-  filter.type='lowpass';filter.frequency.value=mode==='whisk'?1300:mode==='espresso'?390:2300;
+  filter.type='lowpass';filter.frequency.value=mode==='grinder'?1450:mode==='whisk'?1300:mode==='espresso'?390:2300;
   gain.gain.setValueAtTime(.001,ac.currentTime);gain.gain.linearRampToValueAtTime(mode==='liquid'?.027:.011,ac.currentTime+.12);
   if(mode==='liquid'){
     const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),samples=b.getChannelData(0);
     for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*(.65+.35*Math.sin(i*.003));
     motor=ac.createBufferSource();motor.buffer=b;motor.loop=true;
-  }else{motor=ac.createOscillator();motor.type=mode==='whisk'?'triangle':'sawtooth';motor.frequency.value=mode==='whisk'?166:62}
+  }else{motor=ac.createOscillator();motor.type=mode==='whisk'?'triangle':'sawtooth';motor.frequency.value=mode==='grinder'?103:mode==='whisk'?166:62}
   motor.connect(filter);filter.connect(gain);gain.connect(ac.destination);motor.start();
 }
-function resetBrew(){pausedAt=0;clearInterval(timer);timer=null;setMotor(null);phase='idle';volume=0;aeration=0;decoction=0;ready=false;taste=''}
+function resetBrew(){preparedPuck=null;pausedAt=0;clearInterval(timer);timer=null;setMotor(null);phase='idle';volume=0;aeration=0;decoction=0;ready=false;taste=''}
 function brewControls(){
-  if(recipe==='Espresso')return '<div class="pair">'+select('dose','Coffee dose',['16 g','18 g','20 g'],settings.dose+' g')+select('grind','Grind', ['Fine','Medium','Coarse'],settings.grind)+'</div>';
+  if(recipe==='Espresso')return '<div class="pair">'+select('dose','Coffee dose',['16 g','18 g','20 g'],settings.dose+' g')+select('grind','Grind', ['Fine','Medium','Coarse'],settings.grind)+'</div>'+
+    '<div class="prep-entry"><button type="button" class="manual-action" id="handPrep">'+(preparedPuck?'Prepare another puck':'Prepare the puck by hand')+'</button><span>'+(preparedPuck?preparedPuck.mass.toFixed(1)+' g · '+Math.abs(preparedPuck.tilt)+'° tilt':'Grind · Weigh · Tamp')+'</span></div>';
   if(recipe==='Frothed coffee')return select('milk','Milk',['Whole milk','Oat milk'],settings.milk);
   return select('blend','Decoction strength',['Light','Balanced','Bold'],settings.blend);
 }
@@ -127,8 +133,14 @@ function showBrew(){
       '<p class="panelnote">'+summary()+'</p><div class="commit"><button class="primary" id="brew">'+actionLabel()+'</button></div>';
     for(const el of $('controls').querySelectorAll('[data-recipe]'))el.onclick=()=>{resetBrew();recipe=el.dataset.recipe;showBrew();note(390)};
     for(const name of ['dose','grind','milk','blend'])if($(name))$(name).onchange=e=>{
+      if(name==='dose'||name==='grind')preparedPuck=null;
       settings[name]=name==='dose'?parseInt(e.target.value,10):e.target.value;showBrew();$(name).focus({preventScroll:true})
     };
+    if($('handPrep'))$('handPrep').onclick=()=>openPreparationBench({
+      target:settings.dose,grind:settings.grind,onSeat:puck=>{
+        preparedPuck=puck;showBrew();note(555);$('brew').focus({preventScroll:true})
+      }
+    });
     $('brew').onclick=doAction;updateMeter();
   }
   if($('edit'))$('edit').onclick=()=>{resetBrew();showStudio()};
@@ -173,7 +185,9 @@ function tasting(){
   if(volume<4)return 'Just a few drops reached the cup. Let the next pour run longer before tasting.';
   if(recipe==='Frothed coffee'&&volume<50)return 'The serving is mostly concentrated coffee. Pour more milk to taste how the foam changes the texture.';
   if(recipe==='Espresso'){
-    const ratio=volume/settings.dose;
+    const ratio=volume/(preparedPuck?.mass??settings.dose);
+    if(preparedPuck && Math.abs(preparedPuck.tilt)>3)return 'The bed was tilted. Water followed the shallower side, leaving an uneven shot. Level the tamper before your next pull.';
+    if(preparedPuck && Math.abs(preparedPuck.mass-settings.dose)>2)return preparedPuck.mass>settings.dose?'The heavier dose slowed the flow at this grind. Skim the basket closer to your target for the next shot.':'The lighter dose let the shot run faster. Pulse the grinder closer to your target for a fuller cup.';
     if(settings.grind==='Coarse')return 'A fast-running shot with a light body. Keep the dose and try a finer grind for more depth.';
     if(settings.grind==='Fine'&&ratio>2.2)return 'A slow extraction and long yield give this shot a dry finish. Try stopping a little earlier.';
     if(ratio<1.65)return 'A concentrated, short pour with a sharp finish. A little more yield would soften it.';
@@ -188,7 +202,7 @@ function finish(){
   clearInterval(timer);setMotor(null);phase='done';const target=recipeTarget();
   outcome=volume>=cup.size?'Filled to the rim':Math.abs(volume-target)<=target*.10?'Right on recipe':volume<target?'A shorter serving':'A longer pour';
   taste=tasting();servedAt=Date.now();
-  journal.unshift({recipe,volume:Math.round(volume),outcome,taste,settings:{...settings},aeration:Math.round(aeration),decoction:Math.round(decoction),...cup,room,date:servedAt});
+  journal.unshift({recipe,volume:Math.round(volume),outcome,taste,puck:preparedPuck?{...preparedPuck}:null,settings:{...settings},aeration:Math.round(aeration),decoction:Math.round(decoction),...cup,room,date:servedAt});
   journal=journal.slice(0,50);save('journal',journal);updateCount();note(720,.24);showBrew();
 }
 function updateCount(){$('count').textContent=journal.length?'('+journal.length+')':''}
@@ -209,7 +223,7 @@ function showRoom(){openModal('Choose your corner','THE ROOM','<div class="room-
 $('roomNav').onclick=$('roomCard').onclick=showRoom;
 $('journalNav').onclick=()=>{openModal('Brew journal','YOUR COFFEE CORNER','');const root=$('modalBody');
  if(!journal.length){root.innerHTML='<p class="empty">Your first cup belongs here. Finish a brew to record its recipe, vessel and yield.</p>';return}
- for(const entry of journal){const row=document.createElement('div');row.className='journal-item';const l=document.createElement('div'),name=document.createElement('strong'),spec=document.createElement('small'),v=document.createElement('b');name.textContent=entry.recipe;spec.textContent=entry.colour+' '+entry.shape+' · '+entry.material+' · '+entry.size+' ml';v.textContent=entry.volume+' ml';l.append(name,spec);if(entry.taste){const notes=document.createElement('small');notes.textContent=entry.taste;l.append(notes)}row.append(l,v);root.append(row)}};
+ for(const entry of journal){const row=document.createElement('div');row.className='journal-item';const l=document.createElement('div'),name=document.createElement('strong'),spec=document.createElement('small'),v=document.createElement('b');name.textContent=entry.recipe;spec.textContent=entry.colour+' '+entry.shape+' · '+entry.material+' · '+entry.size+' ml';v.textContent=entry.volume+' ml';l.append(name,spec);if(entry.puck&&Number.isFinite(entry.puck.mass)&&Number.isFinite(entry.puck.tilt)){const puckLine=document.createElement('small');puckLine.textContent=entry.puck.mass.toFixed(1)+' g in the basket · '+Math.abs(entry.puck.tilt)+'° tamp angle';l.append(puckLine)}if(entry.taste){const notes=document.createElement('small');notes.textContent=entry.taste;l.append(notes)}row.append(l,v);root.append(row)}};
 $('studioNav').onclick=()=>{showStudio();window.scrollTo({top:0})};$('close').onclick=()=>$('modal').close();
 $('modal').addEventListener('click',e=>{if(e.target===$('modal')){const b=$('modal').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('modal').close()}});
 $('rotate').onclick=()=>renderer.rotate();

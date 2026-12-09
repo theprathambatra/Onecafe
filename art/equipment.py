@@ -146,13 +146,14 @@ def pouring_vessel(m):
     lip=Vector((-.46,0,1.01))
     transform=Matrix.Translation(pivot)@rot@Matrix.Translation(-lip)
     for item in objects[previous:]:item.matrix_world=transform@item.matrix_world
-coords={}
-camera((0,.23,1.91),5.03)
-machine();render('espresso-station');coords['Espresso']={'origin':proj((0,-.47,.57)), 'spout':proj((0,-.47,2.07)), 'scale':5.03};clear()
-for name,key in [('frother','Frothed coffee'),('filter','Filter kaapi')]:
-    camera((-.11,0,1.27),4.50);manual(name);render(name+'-station');clear()
-    coords[key]={'origin':proj((.50,-.28,.04)),'spout':proj((.50,-.28,2.10)),'scale':4.5}
-camera((-.11,0,1.27),4.5);pouring_vessel(steel);render('milk-pitcher');clear()
-manual('frother',True);render('whisk-in-cup');clear()
-pouring_vessel(brass);render('decoction-pitcher');clear()
-(out.parent/'station-layout.js').write_text('const stationLayout = '+json.dumps(coords,indent=2)+';\n')
+if __name__ == '__main__':
+    coords={}
+    camera((0,.23,1.91),5.03)
+    machine();render('espresso-station');coords['Espresso']={'origin':proj((0,-.47,.57)), 'spout':proj((0,-.47,2.07)), 'scale':5.03};clear()
+    for name,key in [('frother','Frothed coffee'),('filter','Filter kaapi')]:
+        camera((-.11,0,1.27),4.50);manual(name);render(name+'-station');clear()
+        coords[key]={'origin':proj((.50,-.28,.04)),'spout':proj((.50,-.28,2.10)),'scale':4.5}
+    camera((-.11,0,1.27),4.5);pouring_vessel(steel);render('milk-pitcher');clear()
+    manual('frother',True);render('whisk-in-cup');clear()
+    pouring_vessel(brass);render('decoction-pitcher');clear()
+    (out.parent/'station-layout.js').write_text('const stationLayout = '+json.dumps(coords,indent=2)+';\n')
