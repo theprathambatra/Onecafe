@@ -4,24 +4,33 @@ function makeCupRenderer(canvas) {
   const ctx = gl ? null : canvas.getContext('2d');
   const tau = 2*Math.PI;
   let angle = -.33, design, fill=0, foam=false, pouring=false, milkStream=false, station=null, quality='High', staticKey='', shell=null, volumes=[], geometry, buffer, program, frame=0, height, radius;
-  const defaults = {Stoneware:[.13,.24],Porcelain:[.03,.6],Enamel:[.015,.87]};
+  const defaults = {Stoneware:[.13,.49],Porcelain:[.03,.72],Enamel:[.015,.87]};
   const clamp = (x,a,b)=>Math.max(a,Math.min(x,b));
   const norm = v=>{const d=Math.hypot(...v)||1;return v.map(x=>x/d)};
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   if(gl){
     const vs='attribute vec3 p,n;attribute vec4 m;uniform vec4 camera;uniform vec2 origin;varying vec3 N,P,local;varying vec4 M;void main(){float c=cos(camera.x),s=sin(camera.x);mat3 rot=mat3(c,0.,-s,0.,1.,0.,s,0.,c);P=rot*p;N=rot*n;local=p;M=m;float depth=P.z*.91+P.y*.415;float persp=1./(1.-depth*camera.w);gl_Position=vec4(P.x*camera.y*persp+origin.x,(P.y*.91-P.z*.415)*camera.z*persp+origin.y,-depth*.14,1.);}';
-    const fs=`precision highp float;varying vec3 N,P,local;varying vec4 M;uniform vec3 tint;uniform vec2 glaze;
+    const fs=`precision highp float;varying vec3 N,P,local;varying vec4 M;uniform vec3 tint;uniform vec2 glaze;uniform sampler2D reflectionMap;
     float h(vec3 p){p=fract(p*.3183099+vec3(.11,.27,.42));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
     void main(){vec3 n=normalize(N),eye=normalize(vec3(0.,.415,.91)-P*.055),r=reflect(-eye,n);
       float t=M.x,ao=M.y,g=glaze.y;vec3 base=tint;
-      if(t>.5&&t<1.5){base=mix(vec3(.90,.865,.75),tint,.12);g=.56;}
+      if(t>.5&&t<1.5){base=mix(vec3(.83,.825,.78),tint,.10);g=.56;}
       if(t>1.5&&t<2.5){base=vec3(.62,.43,.29);g=.03;}
       if(t>2.5&&t<3.5){base=mix(tint,vec3(.72,.68,.54),.17);}
-      if(t>3.5){base=vec3(.36,.195,.095);g=.78;}
+      if(t>3.5&&t<4.5){base=vec3(.36,.195,.095);g=.78;}
+      if(t>4.5){base=mix(vec3(.066,.071,.080),tint,.09);g=.83;}
       float speck=h(floor(local*210.));float fleck=smoothstep(.954,.992,speck);
-      float rings=sin(local.y*130.)*.013;float grit=(h(floor(local*460.))-.5)*.10;
-      base*=1.+(rings+grit-fleck*.14)*glaze.x*5.;
-      if(t>3.5){float swirl=sin(length(local.xz)*42.+sin(atan(local.z,local.x)*4.)*1.45);base+=vec3(.08,.043,.013)*swirl;if(M.z>.5){base=mix(vec3(.77,.64,.46),vec3(.91,.83,.67),.5+.5*swirl);}}
+      float rings=sin(local.y*130.)*.018;float grit=(h(floor(local*460.))-.5)*.10;
+      base*=1.+(rings+grit-fleck*.24)*glaze.x*5.;
+      if(glaze.x>.10&&t<3.5){
+        vec3 cell=local*14.,a=floor(cell),u=fract(cell);u=u*u*(3.-2.*u);
+        float low=mix(mix(h(a),h(a+vec3(1.,0.,0.)),u.x),mix(h(a+vec3(0.,1.,0.)),h(a+vec3(1.,1.,0.)),u.x),u.y);
+        a.z+=1.;
+        float high=mix(mix(h(a),h(a+vec3(1.,0.,0.)),u.x),mix(h(a+vec3(0.,1.,0.)),h(a+vec3(1.,1.,0.)),u.x),u.y);
+        float cloud=mix(low,high,u.z);
+        base*=.956+.089*cloud;g*=.87+.24*cloud;
+      }
+      if(t>3.5&&t<4.5){float swirl=sin(length(local.xz)*42.+sin(atan(local.z,local.x)*4.)*1.45);base+=vec3(.08,.043,.013)*swirl;if(M.z>.5){base=mix(vec3(.77,.64,.46),vec3(.91,.83,.67),.5+.5*swirl);}}
       vec3 key=normalize(vec3(-.67,.9,.7));float d=max(dot(n,key),0.);
       float hemi=n.y*.5+.5;vec3 col=base*(vec3(.34,.30,.255)+vec3(.72,.67,.56)*d+.17*hemi)*ao;
       float f=pow(1.-max(dot(n,eye),0.),3.5);
@@ -29,6 +38,9 @@ function makeCupRenderer(canvas) {
       float mullion=1.-.62*exp(-pow(abs((r.x+.50)*48.),2.));
       float edge=exp(-pow(abs((r.x-.77)*8.),2.)-pow(abs((r.y-.35)*2.5),2.));
       col+=vec3(1.,.88,.69)*(pane*mullion*.47+edge*.35)*(g+.11)*(.4+f)*ao;
+      vec2 uv=vec2(.5+atan(r.z,r.x)/6.283185,.5-asin(clamp(r.y,-1.,1.))/3.14159);
+      vec3 reflection=texture2D(reflectionMap,uv).rgb;
+      col+=reflection*(.07+.38*g)*(.32+.68*f)*ao;
       float shelf=exp(-pow(abs((r.y+.19)*7.),2.))*(.65+.35*cos(r.x*5.));
       col+=vec3(.32,.205,.102)*shelf*(g+.06)*ao;
       col+=vec3(.27,.22,.16)*f*(g+.12);gl_FragColor=vec4(col,1.);}`;
@@ -38,6 +50,26 @@ function makeCupRenderer(canvas) {
     for(const [name,num,offset] of [['p',3,0],['n',3,12],['m',4,24]]){const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,num,gl.FLOAT,false,40,offset)}
     gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
   }
+  // A shared interior light probe keeps ceramic highlights consistent across both backends.
+  let probePixels=null,probeWidth=0,probeHeight=0;
+  const probeTexture=gl?gl.createTexture():null;
+  if(gl){
+    gl.bindTexture(gl.TEXTURE_2D,probeTexture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0]));
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  }
+  const probe=new Image();
+  probe.onload=()=>{
+    if(gl){gl.bindTexture(gl.TEXTURE_2D,probeTexture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,probe)}
+    else{
+      const sample=document.createElement('canvas');probeWidth=sample.width=probe.width;probeHeight=sample.height=probe.height;
+      const pixels=sample.getContext('2d');pixels.drawImage(probe,0,0);
+      try{probePixels=pixels.getImageData(0,0,probeWidth,probeHeight).data}catch{}
+    }
+    schedule();
+  };
+  probe.src=asset('glaze-reflection');
   function rebuild(){
     if(!design)return;
     const sizes={Espresso:[.72,.85],Cappuccino:[.94,1.12],Mug:[.84,1.48],Tumbler:[.79,1.52]};
@@ -54,30 +86,49 @@ function makeCupRenderer(canvas) {
     }
     function bodyRad(v){
       if(design.shape==='Round')return radius*(.48+.53*Math.sin(Math.pow(v,.70)*1.68));
-      if(design.shape==='Straight')return radius*(.79+.21*Math.min(1,v*8)-.027*v);
+      if(design.shape==='Straight')return radius*(.76+.20*(1-Math.exp(-v*13))+.038*v);
       return radius*(.51+.49*Math.sin(Math.pow(v,.87)*1.48));
     }
-    function flute(theta,v){return design.material==='Stoneware'?.0036*(.5+.5*Math.cos(theta*40))*Math.sin(Math.PI*v)**.7:0}
+    function flute(theta,v){return design.material==='Stoneware'?.003*(Math.cos(theta*13+v*.5)+.42*Math.cos(theta*7-v*3))*Math.sin(Math.PI*v)**.7:0}
     function ring(r,y,theta,mat,oc=1,milk=0){return [r*Math.cos(theta),y,r*Math.sin(theta),mat,oc,milk]}
     const key=[design.type,design.shape,design.material,design.size].join('/');
     if(key!==staticKey){
     // Saucer profile travels from the underside to the turned lip, then down to the well.
     const sr=Math.max(1.26,radius*1.47);
-    function lathe(points,mat){for(let j=1;j<points.length;j++)surface(seg,1,(u,v)=>{let a=points[j-1],b=points[j];return ring((a[0]+(b[0]-a[0])*v)*sr,a[1]+(b[1]-a[1])*v,tau*u,mat,a[2]+(b[2]-a[2])*v)})}
+    function lathe(points,mat){
+      // Hermite tangents make the foot, rolled edge and well one smooth glazed profile.
+      for(let j=1;j<points.length;j++){
+        const a=points[j-1],b=points[j],prev=points[Math.max(0,j-2)],next=points[Math.min(points.length-1,j+1)];
+        surface(seg,3,(u,v)=>{
+          const q=v*v,c=q*v;
+          function coordinate(i){
+            const limit=Math.abs(b[i]-a[i])*1.8;
+            const m=clamp((b[i]-prev[i])*.5,-limit,limit),n=clamp((next[i]-a[i])*.5,-limit,limit);
+            return (2*c-3*q+1)*a[i]+(c-2*q+v)*m+(-2*c+3*q)*b[i]+(c-q)*n;
+          }
+          return ring(coordinate(0)*sr,coordinate(1),tau*u,mat,a[2]+(b[2]-a[2])*v);
+        });
+      }
+    }
     lathe([[.006,.032,.68],[.51,.031,.7],[.83,.058,.83],[.98,.13,.9],[1,.158,1],[.999,.17,1],[.983,.181,1],[.95,.177,1],[.79,.121,.96],[.61,.093,.88],[.52,.085,.78],[.44,.098,.67],[.01,.098,.62]],3);
-    surface(seg,3,(u,v)=>ring(bodyRad(0)*(.97+.03*v),base+v*.057,u*tau,2,.70+v*.12));
+    surface(seg,3,(u,v)=>ring(bodyRad(0)*(.97+.03*v),base+v*.057,u*tau,design.material==='Stoneware'?2:0,.70+v*.12));
     surface(seg,gl?40:32,(u,v)=>{let a=u*tau;return ring(bodyRad(v)+flute(a,v),base+.055+v*height,a,0,.80+.2*Math.min(1,v*3))});
     const top=base+.055+height,lip=design.material==='Enamel'?.019:.038;
-    surface(seg,9,(u,v)=>{let a=v*Math.PI;return ring(bodyRad(1)-lip+lip*Math.cos(a),top+lip*Math.sin(a),u*tau,v<.45?0:1)});
+    surface(seg,9,(u,v)=>{let a=v*Math.PI;return ring(bodyRad(1)-lip+lip*Math.cos(a),top+lip*Math.sin(a),u*tau,design.material==='Enamel'?5:v<.45?0:1)});
+    // Rolled enamel folds over the lip, leaving a narrow dark band outside the vessel.
+    if(design.material==='Enamel'){
+      surface(seg,5,(u,v)=>{const a=u*tau,q=1-v*.017;return ring(bodyRad(q)+.0025,base+.055+height*q,a,5,.94)});
+    }
     surface(seg,gl?30:22,(u,v)=>{const q=1-v;return ring(Math.max(.005,bodyRad(q)-lip*2)*Math.min(1,q*9+.01),base+.155+q*(height-.1),u*tau,1,.47+.53*Math.sqrt(q))});
     if(design.type!=='Tumbler'){
       surface(gl?64:44,gl?22:18,(u,v)=>{
         const a=u*Math.PI,mid=base+.055+height*.55;
-        const center=bodyRad(.55+.345*Math.cos(a))-.02,reach=radius*.59,hh=height*.345,t=.085*Math.min(1.2,factor);
+        const center=bodyRad(.55+.345*Math.cos(a))-.10,reach=radius*.61,hh=height*.345;
+        const t=(design.material==='Enamel'?.062:.087)*factor*(1+.46*Math.abs(Math.cos(a))**6);
         const dx=Math.cos(a)*reach,dy=-Math.sin(a)*hh,ln=Math.hypot(dx,dy);
         const x=center+reach*Math.sin(a)+(-dy/ln)*t*Math.cos(v*tau),y=mid+hh*Math.cos(a)+(dx/ln)*t*Math.cos(v*tau);
         // Invert tube winding to orient the normal outwards.
-        return [x,y,t*1.25*Math.sin(v*tau),0,.88+.12*Math.sin(a),0];
+        return [x,y,t*1.31*Math.sin(v*tau),0,.88+.12*Math.sin(a),0];
       });
     }
     // Integrate the inner bowl in slices so a tapered cup fills faster near the foot.
@@ -100,7 +151,7 @@ function makeCupRenderer(canvas) {
     }
     if(pouring){
       const bottom=base+.155+q*(height-.1);
-      const upper=station===stationLayout.Espresso?.28/(.125*.91):station?(station.origin[1]-station.spout[1])*station.scale/(.91*.79):height+1;
+      const upper=station===stationLayout.Espresso?(groupheadLayout.cup[1]-groupheadLayout.spout[1])/(groupheadLayout.zoom*.91):station?(station.origin[1]-station.spout[1])*station.scale/(.91*.79):height+1;
       surface(16,1,(u,v)=>{const r=.014+.013*v;return [r*Math.cos(tau*u),bottom+(upper-bottom)*v,r*Math.sin(tau*u),4,.96,milkStream?1:0]});
     }
     geometry=new Float32Array(shell.length+vertices.length);geometry.set(shell);geometry.set(vertices,shell.length);
@@ -124,20 +175,25 @@ function makeCupRenderer(canvas) {
     const depths=new Float32Array(W*H);depths.fill(-Infinity);
     const cos=Math.cos(angle),sin=Math.sin(angle),g=geometry,screenScale=zoom*dpi;
     const clay=design.material==='Stoneware',gloss=design.finish==='Gloss'?.85:defaults[design.material][1]*.65;
-    const palette=[rgb,[.90,.86,.74],[.60,.42,.28],rgb.map((v,i)=>v*.76+[.72,.68,.54][i]*.24),[.44,.247,.111]];
+    const palette=[rgb,[.83,.825,.78],[.60,.42,.28],rgb.map((v,i)=>v*.76+[.72,.68,.54][i]*.24),[.44,.247,.111],[.074,.081,.09]];
     const points=new Float32Array(24);
     for(let k=0;k<g.length;k+=30){
       for(let j=0;j<3;j++){
         const i=k+j*10,l=j*8,x=cos*g[i]+sin*g[i+2],z=-sin*g[i]+cos*g[i+2],y=g[i+1];
         const nx=cos*g[i+3]+sin*g[i+5],ny=g[i+4],nz=-sin*g[i+3]+cos*g[i+5],depth=z*.91+y*.415,p=1/(1-depth*perspective);
         points[l]=ox*dpi+x*screenScale*p;points[l+1]=oy*dpi-(y*.91-z*.415)*screenScale*p;points[l+2]=depth;
-        const type=Math.round(g[i+6]),ao=g[i+7],color=type===4&&g[i+8]>.5?[.88,.78,.63]:palette[type],shine=type===2?.08:type===1?.64:type===4?.72:gloss;
+        const type=Math.round(g[i+6]),ao=g[i+7],color=type===4&&g[i+8]>.5?[.88,.78,.63]:palette[type],shine=type===2?.08:type===1?.64:type===4?.72:type===5?.83:gloss;
         const light=Math.max(0,-.50*nx+.67*ny+.54*nz),facing=ny*.415+nz*.91,rx=2*facing*nx,ry=2*facing*ny-.415;
         const pane=Math.exp(-(((rx+.54)/.35)**4)-(((ry-.35)/.62)**4))*(1-.68*Math.exp(-(((rx+.54)/.025)**2)));
         const strip=Math.exp(-(((rx-.83)/.12)**2)-(((ry-.22)/.64)**4));
         const fresnel=(1-clamp(facing,0,1))**3;
         const highlight=((.53*pane+.38*strip)*(.47+fresnel)*shine+fresnel*.115)*ao;
-        for(let ch=0;ch<3;ch++)points[l+3+ch]=255*(color[ch]*(.34+.16*(ny*.5+.5)+light*[.84,.77,.66][ch])*ao+highlight*[1,.93,.79][ch]);
+        const rz=2*facing*nz-.91;
+        const pu=Math.min(probeWidth-1,Math.floor((.5+Math.atan2(rz,rx)/tau)*probeWidth));
+        const pv=Math.min(probeHeight-1,Math.floor((.5-Math.asin(clamp(ry,-1,1))/Math.PI)*probeHeight));
+        const probeIndex=4*(pv*probeWidth+Math.max(0,pu));
+        const reflected=(.07+.38*shine)*(.32+.68*fresnel)*ao;
+        for(let ch=0;ch<3;ch++)points[l+3+ch]=(probePixels?probePixels[probeIndex+ch]*reflected:0)+255*(color[ch]*(.34+.16*(ny*.5+.5)+light*[.84,.77,.66][ch])*ao+highlight*[1,.93,.79][ch]);
         points[l+6]=g[i];points[l+7]=g[i+1];
       }
       const ax=points[0],ay=points[1],bx=points[8],by=points[9],cx=points[16],cy=points[17];
@@ -151,7 +207,7 @@ function makeCupRenderer(canvas) {
           const index=y*W+x,d=A*points[2]+B*points[10]+C*points[18];if(d<depths[index])continue;depths[index]=d;
           const u=A*points[6]+B*points[14]+C*points[22],v=A*points[7]+B*points[15]+C*points[23];
           const hash=Math.imul((u*420)|0,1597334677)^Math.imul((v*420)|0,3812015801),noise=((hash^(hash>>>15))&255)/255;
-          const grain=clay?(noise>.981?-.065:.021*(noise-.5)+.008*Math.sin(v*200)):0;
+          const grain=clay?(noise>.973?-.105:.021*(noise-.5)+.008*Math.sin(v*200)):0;
           const px=index*4;
           for(let ch=0;ch<3;ch++)pixels[px+ch]=(A*points[3+ch]+B*points[11+ch]+C*points[19+ch])*(1+grain);
           pixels[px+3]=255;

@@ -1,9 +1,4 @@
 // Scene coordinates are fractions of the source photograph, including on cropped screens.
-const cameraViews=[
-  {shelf:[.66,.21],machine:[.72,.46],mobile:.65},
-  {shelf:[.51,.24],machine:[.47,.60],mobile:.52},
-  {shelf:[.63,.23],machine:[.69,.52],mobile:.57}
-];
 const shelfCups=[
   {type:'Espresso',x:.162,colour:'Terracotta',shape:'Straight'},
   {type:'Cappuccino',x:.367,colour:'Olive',shape:'Tulip'},
@@ -12,32 +7,20 @@ const shelfCups=[
 ];
 let sampleGroup='colour',placed=false,dragX=0,dragY=0;
 function setView(view){
-  page=view;document.body.dataset.view=view;
+  closeCounter();$('roomNav').hidden=view!=='room';page=view;document.body.dataset.view=view;
   const roomView=view==='room'||view==='shelf';
   $('living').hidden=!roomView;$('work').hidden=roomView;
   if(stage.classList.contains('enlarged'))expand();
   window.scrollTo(0,0);
 }
 function showRoomScene(){resetBrew();setView('room');applyRoom()}
-function applyRoom(){
-  save('room',room);
-  if(page!=='room')return;
-  const name=rooms[room][0].split(' '),last=name.pop();
-  $('roomTitle').innerHTML=name.join(' ')+' <em>'+last.toLowerCase()+'.</em>';
-  $('living').querySelector('.eyeline').textContent='HOME BARISTA SIMULATOR';
-  $('roomPhoto').src=asset(rooms[room][1]);$('roomPhoto').alt=rooms[room][2]+' in a home coffee corner';
-  $('roomObjects').innerHTML='<button class="object-pin" id="shelfPin"><i></i><span>Cup shelf</span></button><button class="object-pin" id="machinePin"><i></i><span>Espresso machine</span></button>';
-  $('shelfPin').onclick=$('enterShelf').onclick=showShelf;
-  $('machinePin').onclick=()=>{recipe='Espresso';showShelf()};
-  $('enterShelf').innerHTML='Pick up a cup <span aria-hidden="true">↗</span>';
-  placePins();
-}
+function applyRoom(){paintCounter()}
 function showShelf(){
   setView('shelf');
   $('roomPhoto').src=asset('cup-shelf');$('roomPhoto').alt='Four cups from left to right: a small espresso cup, olive cappuccino cup, stoneware mug and handleless tumbler.';
   $('roomTitle').innerHTML='The cup <em>shelf.</em>';
   $('living').querySelector('.eyeline').textContent='CHOOSE A CUP TO CUSTOMISE';
-  $('enterShelf').textContent='‹ Back to the room';$('enterShelf').onclick=showRoomScene;
+  $('enterShelf').textContent='‹ Back to the counter';$('enterShelf').onclick=showRoomScene;
   $('roomObjects').innerHTML=shelfCups.map(({type})=>'<button class="shelf-cup" aria-label="Pick up '+type+'"><span>'+type+'</span></button>').join('');
   [...$('roomObjects').children].forEach((button,i)=>button.onclick=()=>{
     const preset=shelfCups[i];
@@ -50,27 +33,19 @@ function placePins(){
   if(page!=='room'&&page!=='shelf')return;
   const frame=$('roomFrame'),photo=$('roomPhoto'),w=frame.clientWidth,h=frame.clientHeight;
   if(!w||!h)return;
-  const aspect=photo.naturalWidth/photo.naturalHeight||16/9,shelf=page==='shelf',mobile=w<661;
-  const view=cameraViews[room],pos=mobile?view.mobile:.5;
-  frame.style.setProperty('--room-x',(shelf?50:pos*100)+'%');
-  const iw=shelf?Math.min(w,h*aspect):Math.max(w,h*aspect),ih=iw/aspect;
-  const left=(w-iw)*(shelf?.5:pos),top=(h-ih)*(shelf&&mobile?.48:.5);
-  if(shelf){
-    [...$('roomObjects').children].forEach((b,i)=>{
-      Object.assign(b.style,{left:(left+shelfCups[i].x*iw)+'px',top:(top+ih*.37)+'px',width:iw*.18+'px',height:ih*.4+'px'});
-    });return
-  }
-  for(const [id,point] of [['shelfPin',view.shelf],['machinePin',view.machine]]){
-    const b=$(id);if(!b)continue;
-    const x=Math.max(15,Math.min(w-15,left+point[0]*iw));b.style.left=x+'px';b.style.top=(top+point[1]*ih)+'px';b.classList.toggle('right-pin',x>w*.60);
-  }
+  if(page==='room'){paintCamera();return}
+  const aspect=photo.naturalWidth/photo.naturalHeight||16/9,iw=Math.min(w,h*aspect),ih=iw/aspect;
+  const left=(w-iw)*.5,top=(h-ih)*(w<661?.48:.5);
+  [...$('roomObjects').children].forEach((b,i)=>{
+    Object.assign(b.style,{left:(left+shelfCups[i].x*iw)+'px',top:(top+ih*.37)+'px',width:iw*.18+'px',height:ih*.4+'px'});
+  });
 }
 function projection(w,h,station){
   const square=Math.min(w,h)*.98, photo=station===stationLayout.Espresso;
   const ih=Math.max(h,w/1.5);
-  const zoom=photo?ih*.125:station?square/station.scale*.79:Math.min(h*.204,w*.19);
-  const targetX=photo?w*.5+ih*1.5*.005:station?w*.5+(station.origin[0]-.5)*square:w*.52;
-  const targetY=photo?h*.5+ih*.255:station?h*.46+(station.origin[1]-.5)*square:h*.71;
+  const zoom=photo?ih*groupheadLayout.zoom:station?square/station.scale*.79:Math.min(h*.204,w*.19);
+  const targetX=photo?w*.5+ih*1.5*(groupheadLayout.cup[0]-.5):station?w*.5+(station.origin[0]-.5)*square:w*.52;
+  const targetY=photo?h*.5+ih*(groupheadLayout.cup[1]-.5):station?h*.46+(station.origin[1]-.5)*square:h*.71;
   const loose=page==='brew'&&!placed;
   const direction=w<661&&targetX>w*.56?-1:1;
   const offset=loose?direction*Math.min(w*.22,205):0;
@@ -84,9 +59,9 @@ function alignWorkbench(){
   locate('dropMark',targetX,targetY,zoom*2.4,zoom*.68);
   locate('carryCup',cx,cy,zoom*2.9,zoom*1.96);
   const imageH=Math.max(h,w/1.5);
-  const actionX=recipe==='Espresso'?w*.5-imageH*1.5*.285:w*.55;
-  const actionY=recipe==='Espresso'?h*.5-imageH*.26:h*.43;
-  locate('appliance',Math.max(77,Math.min(w-77,actionX)),Math.max(w<661?165:185,Math.min(h-45,actionY)));
+  const actionX=recipe==='Espresso'?w*.5+imageH*1.5*(groupheadLayout.control[0]-.5):w*.55;
+  const actionY=recipe==='Espresso'?h*.5+imageH*(groupheadLayout.control[1]-.5):h*.43;
+  locate('appliance',Math.max(77,Math.min(w-77,actionX)),Math.max(90,Math.min(h-45,actionY)));
   renderer.redraw();
 }
 function heading(label,title){$('stationName').textContent=label;$('sceneTitle').innerHTML=title}
@@ -131,7 +106,7 @@ function bindCarry(){
   el.onclick=e=>{if(e.detail===0)seatCup()};
 }
 function methods(){
-  openModal('Choose your equipment','COFFEE COUNTER','<div class="mode-options">'+Object.entries(recipes).map(([name,r])=>'<button class="method-option" data-method="'+name+'" aria-pressed="'+(recipe===name)+'"><strong>'+r.tool+'</strong><span>'+name+'</span></button>').join('')+'</div>');
+  openModal('Choose your equipment','COFFEE COUNTER','<div class="mode-options">'+Object.entries(recipes).filter(([name])=>equipped(name)).map(([name,r])=>'<button class="method-option" data-method="'+name+'" aria-pressed="'+(recipe===name)+'"><strong>'+r.tool+'</strong><span>'+name+'</span></button>').join('')+'</div>');
   for(const b of document.querySelectorAll('[data-method]'))b.onclick=()=>{if(recipe!==b.dataset.method){resetBrew();recipe=b.dataset.method;placed=false;dragX=dragY=0} $('modal').close();showBrew()};
 }
 function adjustBrew(){
@@ -170,7 +145,7 @@ function whiskControl(){
 }
 function showBrew(){
   if(page!=='brew')setView('brew');stationView();
-  $('backRoom').innerHTML='‹ <span>The room</span>';$('backRoom').onclick=showRoomScene;
+  $('backRoom').innerHTML='‹ <span>The counter</span>';$('backRoom').onclick=showRoomScene;
   $('machineArt').style.transform='';
   const busy=phase!=='idle'&&phase!=='done';
   heading(recipes[recipe].tool.toUpperCase(),phase==='done'?'First <em>sip.</em>':recipe==='Espresso'?'Pull a <em>shot.</em>':recipe==='Filter kaapi'?'Filter <em>kaapi.</em>':'Froth the <em>milk.</em>');

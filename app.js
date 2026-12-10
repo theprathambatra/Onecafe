@@ -1,6 +1,5 @@
 const $=id=>document.getElementById(id);
 const asset=name=>'assets/'+name+'.webp';
-const rooms=[['The living room','room-evening','Walnut shelves · Evening sun'],['The walnut bar','walnut-bar','Walnut · Stainless steel'],['The open shelves','open-shelves','Oak shelving · Warm light']];
 const colours={Olive:'#75805c',Chalk:'#e4dece',Terracotta:'#b16950',Ink:'#373a38',Ochre:'#c8984e',Fjord:'#7b99a5'};
 const vessels={Espresso:[60,80,100],Cappuccino:[150,180,220,250],Mug:[240,320,380],Tumbler:[200,300,400]};
 const shapes=['Tulip','Round','Straight'], materials=['Stoneware','Porcelain','Enamel'];
@@ -15,7 +14,6 @@ function save(key,value){try{localStorage.setItem('stillroom.'+key,JSON.stringif
 const saved=read('cup',{}),cup={...first};
 if(saved && Object.hasOwn(vessels,saved.type)&&shapes.includes(saved.shape)&&materials.includes(saved.material)&&Object.hasOwn(colours,saved.colour)&&vessels[saved.type].includes(saved.size))Object.assign(cup,saved);
 if(!['Satin','Gloss'].includes(cup.finish))cup.finish='Satin';
-let room=Number(read('room',0));if(!Number.isInteger(room)||!rooms[room])room=0;
 let journal=read('journal',[]);if(!Array.isArray(journal))journal=[];
 journal=journal.filter(x=>x&&Object.hasOwn(recipes,x.recipe)&&Object.hasOwn(colours,x.colour)&&shapes.includes(x.shape)&&Number.isFinite(x.volume)).slice(0,50);
 let page='studio',recipe='Espresso',phase='idle',volume=0,startTime=0,startVolume=0,timer=null,outcome='',sound=false,ac;
@@ -93,6 +91,7 @@ function doAction(){
   if(phase==='pour'){finish();return}
   if(phase==='whisk'||phase==='decoction'){finishPrep();return}
   if(phase!=='idle')return;
+  if(!ready&&!doseBeans())return;
   if(recipe==='Frothed coffee'&&!ready){phase='whisk';volume=Math.min(24,cup.size*.30)}
   else if(recipe==='Filter kaapi'&&!ready)phase='decoction';
   else phase='pour';
@@ -125,7 +124,7 @@ function tasting(){
     if(settings.grind==='Coarse')return 'A fast-running shot with a light body. Keep the dose and try a finer grind for more depth.';
     if(settings.grind==='Fine'&&ratio>2.2)return 'A slow extraction and long yield give this shot a dry finish. Try stopping a little earlier.';
     if(ratio<1.65)return 'A concentrated, short pour with a sharp finish. A little more yield would soften it.';
-    return ratio>2.3?'A long shot with a softer body. Reduce the yield for a more concentrated cup.':'A rounded shot with a cocoa finish. This dose and yield make a good starting recipe.';
+    return ratio>2.3?'A long shot with a softer body. Reduce the yield for a more concentrated cup.':'A rounded shot with balanced body. This dose and yield make a good starting recipe.';
   }
   if(recipe==='Frothed coffee'&&coarseSeconds>foamSeconds*.4)return 'Large bubbles break at the surface. Immerse the whisk a little deeper next time for a silkier cap.';
   if(recipe==='Frothed coffee')return aeration<55?'The milk pours thinly and leaves a light cap. Whisk a little longer for a softer texture.':aeration>75?'A thick cap sits above the coffee. Stop the frother earlier for finer foam.':'Fine foam and a soft milk texture carry through the sip.';
@@ -136,8 +135,8 @@ function finish(){
   if(!['pour','decoction'].includes(phase))return;
   clearInterval(timer);setMotor(null);phase='done';const target=recipeTarget();
   outcome=volume>=cup.size?'Filled to the rim':Math.abs(volume-target)<=target*.10?'Right on recipe':volume<target?'A shorter serving':'A longer pour';
-  taste=tasting();servedAt=Date.now();
-  journal.unshift({recipe,volume:Math.round(volume),outcome,taste,puck:preparedPuck?{...preparedPuck}:null,settings:{...settings},aeration:Math.round(aeration),decoction:Math.round(decoction),...cup,room,date:servedAt});
+  taste=tasting()+' '+coffees[counter.coffee][0]+' · '+coffees[counter.coffee][1]+'.';servedAt=Date.now();
+  journal.unshift({recipe,volume:Math.round(volume),outcome,taste,puck:preparedPuck?{...preparedPuck}:null,settings:{...settings},aeration:Math.round(aeration),decoction:Math.round(decoction),...cup,coffee:counter.coffee,date:servedAt});
   journal=journal.slice(0,50);save('journal',journal);updateCount();note(720,.24);showBrew();
 }
 function updateCount(){$('count').textContent=journal.length?'('+journal.length+')':''}
@@ -152,9 +151,7 @@ function resumeClock(){
 document.addEventListener('visibilitychange',()=>document.hidden?pauseClock():resumeClock());
 $('modal').addEventListener('close',resumeClock);
 function openModal(title,kicker,html){pauseClock();$('modalTitle').textContent=title;$('modalKicker').textContent=kicker;$('modalBody').innerHTML=html;$('modal').showModal()}
-function showRoom(){openModal('Choose your corner','THE ROOM','<div class="room-list">'+rooms.map(([name,file,detail],i)=>'<button class="room-option" data-room="'+i+'" aria-pressed="'+(i===room)+'"><img src="'+asset(file)+'" alt="'+detail+'"><strong>'+name+'</strong><span>'+detail+'</span></button>').join('')+'</div>');
-  for(const el of $('modalBody').querySelectorAll('[data-room]'))el.onclick=()=>{room=Number(el.dataset.room);applyRoom();note();$('modal').close()}}
-$('roomNav').onclick=showRoom;
+$('roomNav').onclick=()=>document.body.classList.contains('dressing')?closeCounter():openCounter();
 $('journalNav').onclick=()=>{openModal('Brew journal','YOUR COFFEE CORNER','');const root=$('modalBody');
  if(!journal.length){root.innerHTML='<p class="empty">Your first cup belongs here. Finish a brew to record its recipe, vessel and yield.</p>';return}
  for(const entry of journal){const row=document.createElement('div');row.className='journal-item';const l=document.createElement('div'),name=document.createElement('strong'),spec=document.createElement('small'),v=document.createElement('b');name.textContent=entry.drink||entry.recipe;spec.textContent=entry.colour+' '+entry.shape+' · '+entry.material+' · '+entry.size+' ml';v.textContent=entry.volume+' ml';l.append(name,spec);if(entry.puck&&Number.isFinite(entry.puck.mass)&&Number.isFinite(entry.puck.tilt)){const puckLine=document.createElement('small');puckLine.textContent=entry.puck.mass.toFixed(1)+' g in the basket · '+Math.abs(entry.puck.tilt)+'° tamp angle';l.append(puckLine)}if(entry.taste){const notes=document.createElement('small');notes.textContent=entry.taste;l.append(notes)}row.append(l,v);root.append(row)}};
@@ -167,7 +164,7 @@ $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='E
 function applyFocus(){stage.style.setProperty('--plate-blur',focus==='Sharp'?'0px':focus==='Soft'?'.45px':'2px')}
 $('graphics').onclick=()=>{
   openModal('Display settings','THE WORKBENCH','<div class="setting-list">'+select('quality','Render quality',['Low','Balanced','High'],quality)+select('focus','Background focus',['Sharp','Soft','Shallow'],focus)+'</div>');
-  $('quality').onchange=e=>{quality=e.target.value;save('quality',quality);renderCup()};
+  $('quality').onchange=e=>{quality=e.target.value;save('quality',quality);if(page==='room')paintCounter();else renderCup()};
   $('focus').onchange=e=>{focus=e.target.value;save('focus',focus);applyFocus()};
 };
 applyFocus();soundLabel();updateCount();showRoomScene();

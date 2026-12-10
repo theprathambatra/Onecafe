@@ -21,14 +21,17 @@ scene.render.image_settings.color_mode='RGBA'
 scene.render.image_settings.quality=92
 scene.world.use_nodes=True
 scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.6,.55,.48,1)
-scene.world.node_tree.nodes['Background'].inputs[1].default_value=.52
+scene.world.node_tree.nodes['Background'].inputs[1].default_value=.35
+interior=scene.world.node_tree.nodes.new('ShaderNodeTexEnvironment')
+interior.image=bpy.data.images.load(str(Path(bpy.utils.system_resource('DATAFILES'))/'studiolights/world/interior.exr'))
+scene.world.node_tree.links.new(interior.outputs[0],scene.world.node_tree.nodes['Background'].inputs[0])
 def mat(name,rgb,metal=0,rough=.35):
     m=bpy.data.materials.new(name);m.diffuse_color=(*rgb,1);m.use_nodes=True
     bs=m.node_tree.nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=(*rgb,1);bs.inputs['Metallic'].default_value=metal;bs.inputs['Roughness'].default_value=rough
     return m
-steel=mat('Brushed stainless',(.67,.69,.68),.94,.24)
+steel=mat('Brushed stainless',(.49,.52,.52),.94,.19)
 chrome=mat('Polished chrome',(.84,.86,.85),1,.095)
-olive=mat('Deep olive enamel',(.085,.125,.084),.36,.24)
+olive=mat('Deep olive enamel',(.032,.061,.041),.36,.20)
 rubber=mat('Black bakelite',(.018,.019,.017),.05,.25)
 brass=mat('Brushed brass',(.64,.37,.116),.88,.23)
 ivory=mat('Ivory',(.88,.84,.72),0,.26)
@@ -113,6 +116,10 @@ def machine():
         cyl((0,-.47,z),r,h,m)
     rod((.31,-.47,2.43),(.82,-.57,2.41),.064,chrome);rod((.75,-.56,2.41),(1.56,-.77,2.35),.095,oak)
     rod((1.35,-.53,2.8),(1.51,-.79,2.28),.055,chrome);rod((1.51,-.79,2.28),(1.37,-.98,1.34),.045,chrome);cyl((1.37,-.98,1.34),.063,.13,steel)
+    for x in [-1.48,1.40]:
+        for k in range(20):
+            a=2*pi*k/20
+            rod((x+.183*cos(a),-1.17,2.98+.183*sin(a)),(x+.183*cos(a),-1.03,2.98+.183*sin(a)),.014,rubber)
     box((0,-1.149,.31),(.90,.018,.17),olive,.02);letters('STILLROOM',(0,-1.165,.31),.083,ivory)
 def manual(kind,active=False):
     if kind=='frother':
@@ -121,7 +128,16 @@ def manual(kind,active=False):
         first=len(objects)
         cyl((-1.13,.02,2.21),.145,.95,olive);cyl((-1.13,.02,2.70),.125,.035,chrome);cyl((-1.13,.02,1.70),.12,.09,chrome)
         rod((-1.13,.02,1.66),(-1.13,.02,.62),.026,chrome);torus((-1.13,.02,.61),.14,.027,chrome)
-        for i in range(18):torus((-1.13+.14*cos(i*pi/9),.02+.14*sin(i*pi/9),.61),.032,.009,steel,(cos(i*pi/9),sin(i*pi/9),0))
+        # A recessed switch, stepped collar and a continuous spring head.
+        cyl((-1.13,-.125,2.38),.056,.019,rubber,(0,-1,0),.009)
+        torus((-1.13,-.139,2.38),.052,.005,steel,(0,-1,0))
+        for z in [1.76,1.78,1.80]:torus((-1.13,.02,z),.14,.005,chrome)
+        curve=bpy.data.curves.new('Coiled whisk wire','CURVE');curve.dimensions='3D';curve.bevel_depth=.009;curve.bevel_resolution=2
+        spline=curve.splines.new('POLY');spline.points.add(575)
+        for i,point in enumerate(spline.points):
+            a=2*pi*i/575;r=.14+.027*cos(a*29)
+            point.co=(-1.13+r*cos(a),.02+r*sin(a),.61+.027*sin(a*29),1)
+        coil=bpy.data.objects.new('Whisk spring',curve);scene.collection.objects.link(coil);finish(coil,steel)
         if active:
             from mathutils import Matrix
             origin=Vector((-1.13,.02,.61))
