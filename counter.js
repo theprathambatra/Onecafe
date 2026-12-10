@@ -58,7 +58,7 @@ function wireCounter(){
 }
 function cornerButton(id,label,point,handler){
   const b=document.createElement('button');b.id=id;b.className='corner-pin';b.style.left=point[0]*100+'%';b.style.top=point[1]*100+'%';
-  b.innerHTML='<i aria-hidden="true"></i><span>'+label+'</span>';b.onclick=handler;return b;
+  b.innerHTML='<span>'+label+'</span>';b.onclick=handler;return b;
 }
 function paintCounter(){
   if(!counter){counter=readCounter();wireCounter()}
@@ -67,8 +67,8 @@ function paintCounter(){
   document.documentElement.style.setProperty('--bench-photo',bench);
   document.documentElement.style.setProperty('--grouphead-photo','url("'+asset('grouphead-'+counter.worktop)+'")');
   if(page!=='room')return;
-  $('roomTitle').innerHTML='The coffee <em>counter.</em>';
-  $('living').querySelector('.eyeline').textContent='STILLROOM · HOME BARISTA';
+  $('roomTitle').textContent='Coffee counter';
+  $('counterCaption').textContent=coffees[counter.coffee][0]+' · '+Math.floor(counter.stock[counter.coffee])+' g';
   const root=$('counterSet');root.replaceChildren();
   function layer(id,extra=''){
     const img=document.createElement('img');img.alt='';img.draggable=false;img.className='counter-layer '+extra;img.src=asset(id);root.append(img);return img;
@@ -83,9 +83,10 @@ function paintCounter(){
   layer('placed-beans','beans-'+counter.coffee);
   counter.tools.forEach(key=>layer('placed-'+key));
   root.append(cornerButton('shelfPin','Cup shelf',[.439,.196],showShelf));
-  for(const key of counter.tools){const tool=counterTools[key];root.append(cornerButton('pin-'+key,tool.label,tool.pin,()=>{recipe=tool.recipe;showShelf()}))}
+  for(const key of counter.tools){const tool=counterTools[key];root.append(cornerButton('pin-'+key,tool.label,tool.pin,()=>{recipe=tool.recipe;startAtCounter()}))}
   root.append(cornerButton('coffeePin',coffees[counter.coffee][0],[.307,.547],()=>openCounter('coffee')));
-  $('enterShelf').textContent='Choose a cup';$('enterShelf').onclick=showShelf;
+  $('enterShelf').textContent=counterCup?'Start a brew':'Choose a cup';$('enterShelf').onclick=startAtCounter;
+  $('changeCup').hidden=!counterCup;$('changeCup').onclick=showShelf;
   paintCamera();
 }
 function closeCounter(){

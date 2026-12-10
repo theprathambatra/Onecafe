@@ -11,9 +11,14 @@ const recipes={
 };
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('stillroom.'+key))??fallback}catch{return fallback}}
 function save(key,value){try{localStorage.setItem('stillroom.'+key,JSON.stringify(value))}catch{}}
-const saved=read('cup',{}),cup={...first};
-if(saved && Object.hasOwn(vessels,saved.type)&&shapes.includes(saved.shape)&&materials.includes(saved.material)&&Object.hasOwn(colours,saved.colour)&&vessels[saved.type].includes(saved.size))Object.assign(cup,saved);
-if(!['Satin','Gloss'].includes(cup.finish))cup.finish='Satin';
+function restoreCup(value){
+  if(!value||!Object.hasOwn(vessels,value.type)||!vessels[value.type].includes(value.size)
+    ||!Object.hasOwn(colours,value.colour)||!materials.includes(value.material)||!shapes.includes(value.shape))return null;
+  const {type,size,colour,shape,material}=value;
+  return {type,size,colour,shape,material,finish:value.finish==='Gloss'?'Gloss':'Satin'};
+}
+const cup=restoreCup(read('cup',null))||{...first};
+let counterCup=restoreCup(read('counterCup',null));
 let journal=read('journal',[]);if(!Array.isArray(journal))journal=[];
 journal=journal.filter(x=>x&&Object.hasOwn(recipes,x.recipe)&&Object.hasOwn(colours,x.colour)&&shapes.includes(x.shape)&&Number.isFinite(x.volume)).slice(0,50);
 let page='studio',recipe='Espresso',phase='idle',volume=0,startTime=0,startVolume=0,timer=null,outcome='',sound=false,ac;
@@ -22,10 +27,8 @@ if(!['Low','Balanced','High'].includes(quality))quality='High';
 const stage=document.querySelector('.stage');
 new ResizeObserver(()=>stage.style.setProperty('--equipment-size',Math.min(stage.clientWidth,stage.clientHeight)*.98+'px')).observe(stage);
 const renderer=makeCupRenderer($('cupView'));
-const soundPath='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>';
-function soundLabel(){$('sound').innerHTML=soundPath+(sound?'<path d="M15 8q5 4 0 8m3-11q8 7 0 14"/>':'<path d="m16 9 6 6m0-6-6 6"/>')+'</svg> Sound '+(sound?'on':'off');$('sound').setAttribute('aria-pressed',sound)}
-function note(f=630,d=.12){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.026,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
-$('sound').onclick=async()=>{sound=!sound;if(sound){try{ac??=new (window.AudioContext||window.webkitAudioContext)();await ac.resume()}catch{sound=false}}soundLabel();setMotor(sound&&phase==='whisk'?'whisk':sound&&['decoction','pour'].includes(phase)?recipe==='Espresso'?'espresso':'liquid':null);note()};
+function soundLabel(){$('sound').textContent=sound?'On':'Off';$('sound').setAttribute('aria-pressed',sound)}
+$('sound').onclick=async()=>{sound=!sound;if(sound){try{ac??=new (window.AudioContext||window.webkitAudioContext)();await ac.resume()}catch{sound=false}}soundLabel();setMotor(sound&&phase==='whisk'?'whisk':sound&&['decoction','pour'].includes(phase)?recipe==='Espresso'?'espresso':'liquid':null);};
 function select(id,label,values,active){return '<div class="field"><label class="label" for="'+id+'">'+label+'</label><select id="'+id+'">'+values.map(v=>'<option value="'+v+'" '+(v===active?'selected':'')+'>'+v+(id==='size'?' ml':'')+'</option>').join('')+'</select></div>'}
 function renderCup(){renderer.update({...cup,hex:colours[cup.colour].slice(1)},volume/cup.size,(milkStage()&&volume>latte.shot+2)||recipe!=='Espresso'&&ready&&phase!=='decoction'&&volume>(recipe==='Filter kaapi'?decoction:24)+2,['pour','decoction','milkPour'].includes(phase),page==='brew'?activeLayout():null,quality,phase==='milkPour'||phase==='pour'&&recipe!=='Espresso');
   $('cupView').setAttribute('aria-label',cup.colour+' '+cup.material+' '+cup.shape+' '+cup.type+', '+cup.size+' ml. Drag or use arrow keys to rotate.') }
@@ -112,7 +115,7 @@ function doAction(){
 }
 function finishPrep(){
   clearInterval(timer);setMotor(null);if(phase==='decoction')decoction=volume;
-  ready=true;phase='idle';showBrew();note(480);
+  ready=true;phase='idle';showBrew();
 }
 function tasting(){
   if(volume<4)return 'Just a few drops reached the cup. Let the next pour run longer before tasting.';
@@ -137,7 +140,7 @@ function finish(){
   outcome=volume>=cup.size?'Filled to the rim':Math.abs(volume-target)<=target*.10?'Right on recipe':volume<target?'A shorter serving':'A longer pour';
   taste=tasting()+' '+coffees[counter.coffee][0]+' · '+coffees[counter.coffee][1]+'.';servedAt=Date.now();
   journal.unshift({recipe,volume:Math.round(volume),outcome,taste,puck:preparedPuck?{...preparedPuck}:null,settings:{...settings},aeration:Math.round(aeration),decoction:Math.round(decoction),...cup,coffee:counter.coffee,date:servedAt});
-  journal=journal.slice(0,50);save('journal',journal);updateCount();note(720,.24);showBrew();
+  journal=journal.slice(0,50);save('journal',journal);updateCount();showBrew();
 }
 function updateCount(){$('count').textContent=journal.length?'('+journal.length+')':''}
 function pauseClock(){
@@ -150,7 +153,7 @@ function resumeClock(){
 }
 document.addEventListener('visibilitychange',()=>document.hidden?pauseClock():resumeClock());
 $('modal').addEventListener('close',resumeClock);
-function openModal(title,kicker,html){pauseClock();$('modalTitle').textContent=title;$('modalKicker').textContent=kicker;$('modalBody').innerHTML=html;$('modal').showModal()}
+function openModal(title,kicker,html){pauseClock();$('settingsAudio').hidden=true;$('modalTitle').textContent=title;$('modalKicker').textContent=kicker;$('modalBody').innerHTML=html;$('modal').showModal()}
 $('roomNav').onclick=()=>document.body.classList.contains('dressing')?closeCounter():openCounter();
 $('journalNav').onclick=()=>{openModal('Brew journal','YOUR COFFEE CORNER','');const root=$('modalBody');
  if(!journal.length){root.innerHTML='<p class="empty">Your first cup belongs here. Finish a brew to record its recipe, vessel and yield.</p>';return}
@@ -163,7 +166,8 @@ $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='E
 
 function applyFocus(){stage.style.setProperty('--plate-blur',focus==='Sharp'?'0px':focus==='Soft'?'.45px':'2px')}
 $('graphics').onclick=()=>{
-  openModal('Display settings','THE WORKBENCH','<div class="setting-list">'+select('quality','Render quality',['Low','Balanced','High'],quality)+select('focus','Background focus',['Sharp','Soft','Shallow'],focus)+'</div>');
+  openModal('Settings','','<div class="setting-list">'+select('quality','Render quality',['Low','Balanced','High'],quality)+select('focus','Background focus',['Sharp','Soft','Shallow'],focus)+'</div>');
+  $('settingsAudio').hidden=false;
   $('quality').onchange=e=>{quality=e.target.value;save('quality',quality);if(page==='room')paintCounter();else renderCup()};
   $('focus').onchange=e=>{focus=e.target.value;save('focus',focus);applyFocus()};
 };

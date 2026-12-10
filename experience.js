@@ -15,17 +15,21 @@ function setView(view){
 }
 function showRoomScene(){resetBrew();setView('room');applyRoom()}
 function applyRoom(){paintCounter()}
+function startAtCounter(){
+  if(!counterCup){showShelf();return}
+  resetBrew();Object.assign(cup,counterCup);placed=false;dragX=dragY=0;showBrew();
+}
 function showShelf(){
   setView('shelf');
   $('roomPhoto').src=asset('cup-shelf');$('roomPhoto').alt='Four cups from left to right: a small espresso cup, olive cappuccino cup, stoneware mug and handleless tumbler.';
-  $('roomTitle').innerHTML='The cup <em>shelf.</em>';
-  $('living').querySelector('.eyeline').textContent='CHOOSE A CUP TO CUSTOMISE';
-  $('enterShelf').textContent='‹ Back to the counter';$('enterShelf').onclick=showRoomScene;
+  $('roomTitle').textContent='Cup shelf';
+  $('counterCaption').textContent='Pick up a cup to customise it.';$('changeCup').hidden=true;
+  $('enterShelf').textContent='Back to counter';$('enterShelf').onclick=showRoomScene;
   $('roomObjects').innerHTML=shelfCups.map(({type})=>'<button class="shelf-cup" aria-label="Pick up '+type+'"><span>'+type+'</span></button>').join('');
   [...$('roomObjects').children].forEach((button,i)=>button.onclick=()=>{
     const preset=shelfCups[i];
     if(cup.type!==preset.type)Object.assign(cup,{type:preset.type,colour:preset.colour,shape:preset.shape,size:vessels[preset.type][1]});
-    save('cup',cup);showStudio();note(510);
+    save('cup',cup);showStudio();
   });
   placePins();
 }
@@ -64,18 +68,18 @@ function alignWorkbench(){
   locate('appliance',Math.max(77,Math.min(w-77,actionX)),Math.max(90,Math.min(h-45,actionY)));
   renderer.redraw();
 }
-function heading(label,title){$('stationName').textContent=label;$('sceneTitle').innerHTML=title}
+function heading(title){$('sceneTitle').textContent=title}
 function showStudio(){
   resetBrew();setView('studio');stationView();$('objectActions').replaceChildren();
-  $('backRoom').onclick=showShelf;$('backRoom').innerHTML='‹ <span>Cup shelf</span>';
-  heading('THE CERAMICS TABLE','Your <em>'+cup.type.toLowerCase()+'.</em>');
+  $('backRoom').onclick=showShelf;$('backRoom').innerHTML='Cup shelf';
+  heading(cup.type+' · cup shelf');
   const trays={colour:Object.keys(colours),shape:shapes,material:materials,size:vessels[cup.type],finish:['Satin','Gloss']};
   const tabs=Object.keys(trays).map(k=>'<button class="type-tab" data-tray="'+k+'" aria-pressed="'+(sampleGroup===k)+'">'+({colour:'Glaze',shape:'Shape',material:'Material',size:'Size',finish:'Finish'}[k])+'</button>').join('');
   const samples=trays[sampleGroup].map(v=>sampleGroup==='colour'?'<button class="swatch" style="--c:'+colours[v]+'" aria-label="'+v+'" title="'+v+'" data-sample="'+v+'" aria-pressed="'+(cup.colour===v)+'"></button>':'<button class="sample" data-sample="'+v+'" aria-pressed="'+(cup[sampleGroup]===v)+'">'+v+(sampleGroup==='size'?' ml':'')+'</button>').join('');
-  $('controls').innerHTML='<div class="dock-left"><span class="dock-label">In your hands</span><h2 class="dock-title">'+cup.colour+' '+cup.shape+'</h2><p class="dock-copy">'+cup.material+' · '+cup.size+' ml · '+cup.finish+'</p></div><div class="dock-center"><div class="type-tabs">'+tabs+'</div><div class="sample-tray">'+samples+'</div></div><div class="dock-actions"><button class="cream-button" id="continue">Take to the counter ↗</button></div>';
+  $('controls').innerHTML='<div class="dock-left"><h2 class="dock-title">'+cup.colour+' '+cup.shape+'</h2><p class="dock-copy">'+cup.material+' · '+cup.size+' ml · '+cup.finish+'</p></div><div class="dock-center"><div class="type-tabs">'+tabs+'</div><div class="sample-tray">'+samples+'</div></div><div class="dock-actions"><button class="cream-button" id="continue">Use this cup</button></div>';
   for(const b of document.querySelectorAll('[data-tray]'))b.onclick=()=>{sampleGroup=b.dataset.tray;showStudio();document.querySelector('[data-tray="'+sampleGroup+'"]').focus({preventScroll:true})};
-  for(const b of document.querySelectorAll('[data-sample]'))b.onclick=()=>{const v=b.dataset.sample;cup[sampleGroup]=sampleGroup==='size'?Number(v):v;save('cup',cup);showStudio();document.querySelector('[data-sample="'+v+'"]').focus({preventScroll:true});note(415)};
-  $('continue').onclick=()=>{placed=false;dragX=dragY=0;showBrew();note(495)};
+  for(const b of document.querySelectorAll('[data-sample]'))b.onclick=()=>{const v=b.dataset.sample;cup[sampleGroup]=sampleGroup==='size'?Number(v):v;save('cup',cup);showStudio();document.querySelector('[data-sample="'+v+'"]').focus({preventScroll:true});};
+  $('continue').onclick=()=>{counterCup={...cup};save('counterCup',counterCup);startAtCounter()};
   renderCup();alignWorkbench();
 }
 function stationView(){
@@ -89,20 +93,20 @@ function stationView(){
   $('pitcherArt').hidden=!(recipe!=='Espresso'&&['pour','decoction'].includes(phase));
   if(!$('pitcherArt').hidden)$('pitcherArt').src=asset(phase==='decoction'?'decoction-pitcher':'milk-pitcher');
 }
-function seatCup(){placed=true;dragX=dragY=0;showBrew();note(525);$('appliance')?.focus({preventScroll:true})}
+function seatCup(){placed=true;dragX=dragY=0;showBrew();$('appliance')?.focus({preventScroll:true})}
 function bindCarry(){
   const el=$('carryCup');let start=null;
-  el.onpointerdown=e=>{start=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId)};
+  el.onpointerdown=e=>{start=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId);stage.classList.add('carrying')};
   el.onpointermove=e=>{if(start){dragX=e.clientX-start[0];dragY=e.clientY-start[1];alignWorkbench()}};
   el.onpointerup=e=>{
-    if(!start)return;
+    if(!start)return;stage.classList.remove('carrying');
     const p=projection(stage.clientWidth,stage.clientHeight,stationLayout[recipe]);
     const click=Math.hypot(e.clientX-start[0],e.clientY-start[1])<6;
     start=null;
     if(click||Math.hypot(p.cx-p.targetX,p.cy-p.targetY)<Math.max(45,p.zoom*1.1))seatCup();
     else{dragX=dragY=0;alignWorkbench()}
   };
-  el.onpointercancel=()=>{start=null;dragX=dragY=0;alignWorkbench()};
+  el.onpointercancel=()=>{stage.classList.remove('carrying');start=null;dragX=dragY=0;alignWorkbench()};
   el.onclick=e=>{if(e.detail===0)seatCup()};
 }
 function methods(){
@@ -116,7 +120,7 @@ function adjustBrew(){
   if($('handPrep'))$('handPrep').onclick=()=>{$('modal').close();prepare()};
 }
 function prepare(){
-  openPreparationBench({target:settings.dose,grind:settings.grind,onSeat:puck=>{preparedPuck=puck;showBrew();note(555)}});
+  openPreparationBench({target:settings.dose,grind:settings.grind,onSeat:puck=>{preparedPuck=puck;showBrew();}});
 }
 // Vertical travel controls how much air enters the milk. Keyboard and touch share the range.
 let whiskDepth=52, foamSeconds=0, coarseSeconds=0;
@@ -145,10 +149,10 @@ function whiskControl(){
 }
 function showBrew(){
   if(page!=='brew')setView('brew');stationView();
-  $('backRoom').innerHTML='‹ <span>The counter</span>';$('backRoom').onclick=showRoomScene;
+  $('backRoom').innerHTML='Counter';$('backRoom').onclick=showRoomScene;
   $('machineArt').style.transform='';
   const busy=phase!=='idle'&&phase!=='done';
-  heading(recipes[recipe].tool.toUpperCase(),phase==='done'?'First <em>sip.</em>':recipe==='Espresso'?'Pull a <em>shot.</em>':recipe==='Filter kaapi'?'Filter <em>kaapi.</em>':'Froth the <em>milk.</em>');
+  heading(recipes[recipe].tool);
   const actions=$('objectActions'),dock=$('controls');
   actions.innerHTML='';
   if(['milkReady','milkPour'].includes(phase)){milkCounter();return}
@@ -161,8 +165,8 @@ function showBrew(){
     $('again').onclick=()=>{resetBrew();showBrew()};
   }else{
     const label=!placed?'Set down cup':actionLabel();
-    const lead=!placed?'Place your cup':phase==='whisk'?'Watch the foam':phase==='decoction'?'Measure the decoction':phase==='pour'?'Watch the yield':ready?'Add the milk':'At the counter';
-    const hint=!placed?'Slide the cup onto the marked spot, or tap it to set it down.':busy?'Use the control on the machine or below to stop.':instruction();
+    const lead=!placed?'Place your cup':phase==='whisk'?'Frothing milk':phase==='decoction'?'Measure the decoction':phase==='pour'?'Pouring':ready?'Add the milk':recipe;
+    const hint=!placed?'Slide the cup into position, or tap to set it down.':busy?'':instruction();
     dock.innerHTML='<div class="dock-left"><span class="dock-label">'+cup.colour+' '+cup.shape+' · '+cup.size+' ml</span><h2 class="dock-title">'+lead+'</h2><p class="dock-copy">'+hint+'</p></div><div class="dock-center" id="gauge"><div class="target-read"><b class="read-volume" id="yield"></b><span id="meterGoal"></span></div><div class="meter"><i id="level"></i><mark id="targetMark"></mark></div><small id="meterLabel"></small></div><div class="dock-actions">'+(!busy&&!ready?'<button class="dock-link" id="methods">Equipment</button><button class="dock-link" id="adjust">Recipe</button>'+(recipe==='Espresso'&&placed?'<button class="dock-link" id="prepare">Grind &amp; tamp</button>':''):'')+'<button id="brew" class="cream-button">'+label+'</button></div>';
     $('gauge').hidden=!placed;$('brew').onclick=placed?doAction:seatCup;
     if($('methods'))$('methods').onclick=methods;if($('adjust'))$('adjust').onclick=adjustBrew;if($('prepare'))$('prepare').onclick=prepare;

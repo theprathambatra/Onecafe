@@ -98,7 +98,7 @@ function openPreparationBench({target, grind, onSeat}) {
     $('pressTamp').textContent='Pressing the puck…';
     $('tampAngle').disabled=true;
     $('centerTamp').disabled=true;
-    note(260,.12);
+    
     pressTimer=setTimeout(()=>{state='seated';draw()},420);
   }
   function draw() {

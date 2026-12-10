@@ -30,7 +30,11 @@ function makeCupRenderer(canvas) {
         float cloud=mix(low,high,u.z);
         base*=.956+.089*cloud;g*=.87+.24*cloud;
       }
-      if(t>3.5&&t<4.5){float swirl=sin(length(local.xz)*42.+sin(atan(local.z,local.x)*4.)*1.45);base+=vec3(.08,.043,.013)*swirl;if(M.z>.5){base=mix(vec3(.77,.64,.46),vec3(.91,.83,.67),.5+.5*swirl);}}
+      if(t>3.5&&t<4.5){
+        base=mix(vec3(.20,.105,.054),vec3(.70,.46,.245),M.w);
+        if(M.z>.5)base=mix(vec3(.68,.51,.34),vec3(.92,.85,.72),M.w);
+        g=mix(.72,.28,M.w);
+      }
       vec3 key=normalize(vec3(-.67,.9,.7));float d=max(dot(n,key),0.);
       float hemi=n.y*.5+.5;vec3 col=base*(vec3(.34,.30,.255)+vec3(.72,.67,.56)*d+.17*hemi)*ao;
       float f=pow(1.-max(dot(n,eye),0.),3.5);
@@ -81,7 +85,7 @@ function makeCupRenderer(canvas) {
       for(let j=0;j<=rows;j++){let row=[];for(let i=0;i<=cols;i++){
         const u=i/cols,v=j/rows, a=at(u,v),d=.00015, b=at(u+d,v),c=at(u-d,v),e=at(u,Math.min(1,v+d)),f=at(u,Math.max(0,v-d));
         const normal=norm(cross(e.slice(0,3).map((x,k)=>x-f[k]),b.slice(0,3).map((x,k)=>x-c[k])));
-        row.push([...a.slice(0,3),...normal,...a.slice(3),0]);}grid.push(row)}
+        row.push([...a.slice(0,3),...normal,...a.slice(3,6),a[6]??0]);}grid.push(row)}
       for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=grid[j][i],b=grid[j][i+1],c=grid[j+1][i],d=grid[j+1][i+1];vertices.push(...a,...c,...b,...b,...c,...d)}
     }
     function bodyRad(v){
@@ -147,12 +151,20 @@ function makeCupRenderer(canvas) {
     const q=.012+.953*(slice-1+(frac-volumes[slice-1])/(volumes[slice]-volumes[slice-1]))/96;
     if(fill>.001){
       const rr=(bodyRad(q)-lip*2)*Math.min(1,q*9+.01);
-      surface(seg,5,(u,v)=>ring(rr*(1-v*.999),base+.155+q*(height-.1)+.012*(1-v)**5,u*tau,4,.85+.15*v,foam?1:0));
+      // Crema catches along the meniscus and breaks into uneven patches through the centre.
+      surface(seg,16,(u,v)=>{
+        const r=1-v*.999,a=u*tau,x=r*Math.cos(a),z=r*Math.sin(a);
+        const drift=Math.sin(3.1*x+1.7*Math.sin(2.7*z));
+        const streak=Math.sin(8*z+4*drift+1.4*Math.sin(5*x-2*z));
+        const edge=Math.pow(r,9);
+        const coverage=clamp((foam?.71:.33)+.19*drift+.13*streak+.34*edge,0,1);
+        return [...ring(rr*r,base+.155+q*(height-.1)+.014*edge,a,4,.88+.12*v,foam?1:0),coverage];
+      });
     }
     if(pouring){
       const bottom=base+.155+q*(height-.1);
       const upper=station===stationLayout.Espresso?(groupheadLayout.cup[1]-groupheadLayout.spout[1])/(groupheadLayout.zoom*.91):station?(station.origin[1]-station.spout[1])*station.scale/(.91*.79):height+1;
-      surface(16,1,(u,v)=>{const r=.014+.013*v;return [r*Math.cos(tau*u),bottom+(upper-bottom)*v,r*Math.sin(tau*u),4,.96,milkStream?1:0]});
+      surface(16,1,(u,v)=>{const r=.014+.013*v;return [r*Math.cos(tau*u),bottom+(upper-bottom)*v,r*Math.sin(tau*u),4,.96,milkStream?1:0,milkStream?.91:.17]});
     }
     geometry=new Float32Array(shell.length+vertices.length);geometry.set(shell);geometry.set(vertices,shell.length);
     if(gl){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW)}
@@ -182,7 +194,13 @@ function makeCupRenderer(canvas) {
         const i=k+j*10,l=j*8,x=cos*g[i]+sin*g[i+2],z=-sin*g[i]+cos*g[i+2],y=g[i+1];
         const nx=cos*g[i+3]+sin*g[i+5],ny=g[i+4],nz=-sin*g[i+3]+cos*g[i+5],depth=z*.91+y*.415,p=1/(1-depth*perspective);
         points[l]=ox*dpi+x*screenScale*p;points[l+1]=oy*dpi-(y*.91-z*.415)*screenScale*p;points[l+2]=depth;
-        const type=Math.round(g[i+6]),ao=g[i+7],color=type===4&&g[i+8]>.5?[.88,.78,.63]:palette[type],shine=type===2?.08:type===1?.64:type===4?.72:type===5?.83:gloss;
+        const type=Math.round(g[i+6]),ao=g[i+7],coverage=g[i+9];
+        let color=palette[type];
+        if(type===4){
+          const milk=g[i+8]>.5,lo=milk?[.68,.51,.34]:[.20,.105,.054],hi=milk?[.92,.85,.72]:[.70,.46,.245];
+          color=lo.map((channel,k)=>channel+(hi[k]-channel)*coverage);
+        }
+        const shine=type===2?.08:type===1?.64:type===4?.72-.44*coverage:type===5?.83:gloss;
         const light=Math.max(0,-.50*nx+.67*ny+.54*nz),facing=ny*.415+nz*.91,rx=2*facing*nx,ry=2*facing*ny-.415;
         const pane=Math.exp(-(((rx+.54)/.35)**4)-(((ry-.35)/.62)**4))*(1-.68*Math.exp(-(((rx+.54)/.025)**2)));
         const strip=Math.exp(-(((rx-.83)/.12)**2)-(((ry-.22)/.64)**4));

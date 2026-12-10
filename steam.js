@@ -75,11 +75,11 @@ function serveLatte(){
   taste=latteNotes();
   const entry=journal.find(item=>item.date===servedAt);
   if(entry){Object.assign(entry,{drink:'Café latte',shotMl:Math.round(latte.shot),milkTemperature:latte.temperature,volume:Math.round(volume),taste,outcome,shotTaste:latte.shotTaste});save('journal',journal)}
-  showBrew();note(670);
+  showBrew();
 }
 function milkCounter(){
   const pouring=phase==='milkPour';
-  heading('STEAMED MILK',pouring?'Finish the <em>pour.</em>':'Milk meets <em>espresso.</em>');
+  heading('Milk pitcher');
   $('objectActions').innerHTML='<button id="appliance" class="scene-act"></button>';
   $('controls').innerHTML='<div class="dock-left"><span class="dock-label">'+summary()+'</span><h2 class="dock-title">'+Math.round(latte.shot)+' ml espresso</h2><p class="dock-copy">Stop the pour at the balance you like.</p></div><div class="dock-center"><strong class="read-volume" id="latteYield"></strong><p class="dock-copy">Cup capacity '+cup.size+' ml · Milk '+latte.temperature+' °C</p></div><button class="cream-button" id="milkAction"></button>';
   function readYield(){$('latteYield').textContent=Math.round(volume)+' ml'}
