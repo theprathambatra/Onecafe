@@ -20,7 +20,7 @@ function makeCupRenderer(canvas) {
       if(t>3.5){base=vec3(.36,.195,.095);g=.78;}
       float speck=h(floor(local*210.));float fleck=smoothstep(.954,.992,speck);
       float rings=sin(local.y*130.)*.013;float grit=(h(floor(local*460.))-.5)*.10;
-      base*=1.+(rings+grit-fleck*.36)*glaze.x*5.;
+      base*=1.+(rings+grit-fleck*.14)*glaze.x*5.;
       if(t>3.5){float swirl=sin(length(local.xz)*42.+sin(atan(local.z,local.x)*4.)*1.45);base+=vec3(.08,.043,.013)*swirl;if(M.z>.5){base=mix(vec3(.77,.64,.46),vec3(.91,.83,.67),.5+.5*swirl);}}
       vec3 key=normalize(vec3(-.67,.9,.7));float d=max(dot(n,key),0.);
       float hemi=n.y*.5+.5;vec3 col=base*(vec3(.34,.30,.255)+vec3(.72,.67,.56)*d+.17*hemi)*ao;
@@ -29,6 +29,8 @@ function makeCupRenderer(canvas) {
       float mullion=1.-.62*exp(-pow(abs((r.x+.50)*48.),2.));
       float edge=exp(-pow(abs((r.x-.77)*8.),2.)-pow(abs((r.y-.35)*2.5),2.));
       col+=vec3(1.,.88,.69)*(pane*mullion*.47+edge*.35)*(g+.11)*(.4+f)*ao;
+      float shelf=exp(-pow(abs((r.y+.19)*7.),2.))*(.65+.35*cos(r.x*5.));
+      col+=vec3(.32,.205,.102)*shelf*(g+.06)*ao;
       col+=vec3(.27,.22,.16)*f*(g+.12);gl_FragColor=vec4(col,1.);}`;
     function shader(type,src){const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh}
     program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -55,7 +57,7 @@ function makeCupRenderer(canvas) {
       if(design.shape==='Straight')return radius*(.79+.21*Math.min(1,v*8)-.027*v);
       return radius*(.51+.49*Math.sin(Math.pow(v,.87)*1.48));
     }
-    function flute(theta,v){return design.material==='Stoneware'?.0085*(.5+.5*Math.cos(theta*40))*Math.sin(Math.PI*v)**.7:0}
+    function flute(theta,v){return design.material==='Stoneware'?.0036*(.5+.5*Math.cos(theta*40))*Math.sin(Math.PI*v)**.7:0}
     function ring(r,y,theta,mat,oc=1,milk=0){return [r*Math.cos(theta),y,r*Math.sin(theta),mat,oc,milk]}
     const key=[design.type,design.shape,design.material,design.size].join('/');
     if(key!==staticKey){
@@ -98,7 +100,7 @@ function makeCupRenderer(canvas) {
     }
     if(pouring){
       const bottom=base+.155+q*(height-.1);
-      const upper=station?(station.origin[1]-station.spout[1])*station.scale/(.91*.79):height+1;
+      const upper=station===stationLayout.Espresso?.28/(.125*.91):station?(station.origin[1]-station.spout[1])*station.scale/(.91*.79):height+1;
       surface(16,1,(u,v)=>{const r=.014+.013*v;return [r*Math.cos(tau*u),bottom+(upper-bottom)*v,r*Math.sin(tau*u),4,.96,milkStream?1:0]});
     }
     geometry=new Float32Array(shell.length+vertices.length);geometry.set(shell);geometry.set(vertices,shell.length);
@@ -110,10 +112,8 @@ function makeCupRenderer(canvas) {
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     const dpi=Math.min(devicePixelRatio||1,quality==='Low'?.72:quality==='Balanced'?1:gl?1.7:1.25);
     if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){canvas.width=Math.round(w*dpi);canvas.height=Math.round(h*dpi)}
-    const square=Math.min(w,h)*.98;
-    const zoom=station?square/station.scale*.79:Math.min(h*.302,w*.225), sx=zoom*2/w, sy=zoom*2/h;
-    const ox=station?w*.5+(station.origin[0]-.5)*square:w*.5-.07*zoom;
-    const oy=station?h*.46+(station.origin[1]-.5)*square:h*.5275+.65*zoom;
+    const {zoom,cx:ox,cy:oy}=projection(w,h,station);
+    const sx=zoom*2/w, sy=zoom*2/h;
     const perspective=station?0:.055;
     const rgb=design.hex.match(/\w\w/g).map(x=>parseInt(x,16)/255);
     if(gl){gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -151,7 +151,7 @@ function makeCupRenderer(canvas) {
           const index=y*W+x,d=A*points[2]+B*points[10]+C*points[18];if(d<depths[index])continue;depths[index]=d;
           const u=A*points[6]+B*points[14]+C*points[22],v=A*points[7]+B*points[15]+C*points[23];
           const hash=Math.imul((u*420)|0,1597334677)^Math.imul((v*420)|0,3812015801),noise=((hash^(hash>>>15))&255)/255;
-          const grain=clay?(noise>.974?-.21:.038*(noise-.5)+.008*Math.sin(v*200)):0;
+          const grain=clay?(noise>.981?-.065:.021*(noise-.5)+.008*Math.sin(v*200)):0;
           const px=index*4;
           for(let ch=0;ch<3;ch++)pixels[px+ch]=(A*points[3+ch]+B*points[11+ch]+C*points[19+ch])*(1+grain);
           pixels[px+3]=255;
@@ -165,5 +165,5 @@ function makeCupRenderer(canvas) {
   canvas.onpointermove=e=>{if(start){angle=start.a+(e.clientX-start.x)*.014;schedule()}};
   canvas.onpointerup=canvas.onpointercancel=()=>{start=null};canvas.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();angle+=(e.key==='ArrowRight'?1:-1)*.17;schedule()}};
   new ResizeObserver(schedule).observe(canvas);
-  return {update(d,amount=0,milk=false,running=false,scene=null,preset='High',milkFlow=false){milkStream=milkFlow;station=scene;quality=preset;design=d;fill=amount;foam=milk;pouring=running;rebuild()},rotate(){angle+=Math.PI/4;schedule()}};
+  return {redraw:schedule,update(d,amount=0,milk=false,running=false,scene=null,preset='High',milkFlow=false){milkStream=milkFlow;station=scene;quality=preset;design=d;fill=amount;foam=milk;pouring=running;rebuild()},rotate(){angle+=Math.PI/4;schedule()}};
 }

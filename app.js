@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const asset=name=>'assets/'+name+'.webp';
-const rooms=[['The living room','living-room','Olive cabinetry · Gallery wall'],['The walnut bar','walnut-bar','Walnut · Stainless steel'],['The open shelves','open-shelves','Oak shelving · Warm light']];
+const rooms=[['The living room','room-evening','Walnut shelves · Evening sun'],['The walnut bar','walnut-bar','Walnut · Stainless steel'],['The open shelves','open-shelves','Oak shelving · Warm light']];
 const colours={Olive:'#75805c',Chalk:'#e4dece',Terracotta:'#b16950',Ink:'#373a38',Ochre:'#c8984e',Fjord:'#7b99a5'};
 const vessels={Espresso:[60,80,100],Cappuccino:[150,180,220,250],Mug:[240,320,380],Tumbler:[200,300,400]};
 const shapes=['Tulip','Round','Straight'], materials=['Stoneware','Porcelain','Enamel'];
@@ -28,31 +28,9 @@ const soundPath='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 function soundLabel(){$('sound').innerHTML=soundPath+(sound?'<path d="M15 8q5 4 0 8m3-11q8 7 0 14"/>':'<path d="m16 9 6 6m0-6-6 6"/>')+'</svg> Sound '+(sound?'on':'off');$('sound').setAttribute('aria-pressed',sound)}
 function note(f=630,d=.12){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.026,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
 $('sound').onclick=async()=>{sound=!sound;if(sound){try{ac??=new (window.AudioContext||window.webkitAudioContext)();await ac.resume()}catch{sound=false}}soundLabel();setMotor(sound&&phase==='whisk'?'whisk':sound&&['decoction','pour'].includes(phase)?recipe==='Espresso'?'espresso':'liquid':null);note()};
-const icons={
-  Espresso:'<path d="M11 13h23l-2 10q-1 5-8 5h-3q-7 0-8-5z M34 15h4q6 0 3 5t-8 3 M8 30q16 4 32 0"/>',
-  Cappuccino:'<path d="M5 9q15 2 32 0l-2 9q-2 9-13 10h-2Q9 27 7 18z M36 12h4q6 0 4 5t-9 5 M6 30q15 4 32 0"/>',
-  Mug:'<path d="M9 5h25v19q0 4-4 4H13q-4 0-4-4z M34 9h5q6 0 5 6t-10 5 M10 31h24"/>',
-  Tumbler:'<path d="M12 4q11-2 23 0l-3 24q-8 3-17 0z M13 8q11 2 21 0 M18 27h11"/>'};
-function btn(label,group,value,selected,extra=''){return '<button class="choice '+(extra?'cup-choice':'')+'" data-group="'+group+'" data-value="'+value+'" aria-pressed="'+(value===selected)+'">'+extra+label+'</button>'}
-function field(label,html,detail=''){return '<div class="field"><div class="label">'+label+(detail?'<span>'+detail+'</span>':'')+'</div>'+html+'</div>'}
 function select(id,label,values,active){return '<div class="field"><label class="label" for="'+id+'">'+label+'</label><select id="'+id+'">'+values.map(v=>'<option value="'+v+'" '+(v===active?'selected':'')+'>'+v+(id==='size'?' ml':'')+'</option>').join('')+'</select></div>'}
 function renderCup(){renderer.update({...cup,hex:colours[cup.colour].slice(1)},volume/cup.size,recipe!=='Espresso'&&ready&&phase!=='decoction'&&volume>(recipe==='Filter kaapi'?decoction:24)+2,['pour','decoction'].includes(phase),page==='brew'?stationLayout[recipe]:null,quality,phase==='pour'&&recipe!=='Espresso');
-  $('cupName').textContent=cup.colour+' '+cup.shape;$('stageTag').textContent=cup.material.toUpperCase()+' COLLECTION';$('spec').textContent=cup.type+' · '+cup.size+' ml · '+cup.material+' · '+cup.finish;
   $('cupView').setAttribute('aria-label',cup.colour+' '+cup.material+' '+cup.shape+' '+cup.type+', '+cup.size+' ml. Drag or use arrow keys to rotate.') }
-function showStudio(){
-  page='studio';resetBrew();stationView();$('studioNav').classList.add('active');$('kicker').textContent='AT THE WORKBENCH';$('title').innerHTML='The Cup <em>Atelier.</em>';$('desc').textContent='Shape the cup you’ll carry from the first pour to the last sip.';$('viewlabel').textContent='CUP PREVIEW';
-  $('controls').innerHTML='<div class="panelhead"><h2>Customise your cup</h2><button class="text-btn" id="reset">Reset</button></div>'+
-    field('Cup type','<div class="choices">'+Object.keys(vessels).map(t=>btn(t,'type',t,cup.type,'<svg viewBox="0 0 48 35" aria-hidden="true">'+icons[t]+'</svg>')).join('')+'</div>')+
-    field('Shape','<div class="choices">'+shapes.map(s=>btn(s,'shape',s,cup.shape)).join('')+'</div>')+
-    '<div class="pair">'+select('material','Material',materials,cup.material)+select('size','Capacity',vessels[cup.type],cup.size)+'</div>'+
-    field('Finish','<div class="choices">'+['Satin','Gloss'].map(s=>btn(s,'finish',s,cup.finish)).join('')+'</div>')+
-    field('Colour','<div class="swatches">'+Object.entries(colours).map(([name,hex])=>'<button class="swatch" style="--c:'+hex+'" aria-label="'+name+'" title="'+name+'" data-group="colour" data-value="'+name+'" aria-pressed="'+(cup.colour===name)+'"></button>').join('')+'</div>',cup.colour)+
-    '<div class="commit"><button class="primary" id="continue">Take this cup to the counter</button></div>';
-  $('reset').onclick=()=>{Object.assign(cup,first);save('cup',cup);showStudio();$('reset').focus();note()};
-  for(const el of $('controls').querySelectorAll('[data-group]'))el.onclick=()=>{const {group,value}=el.dataset;cup[group]=value;if(group==='type'&&!vessels[value].includes(cup.size))cup.size=vessels[value][1];save('cup',cup);showStudio();$('controls').querySelector('[data-group="'+group+'"][data-value="'+value+'"]').focus({preventScroll:true});note(440)};
-  for(const key of ['material','size'])$(key).onchange=e=>{cup[key]=key==='size'?Number(e.target.value):e.target.value;save('cup',cup);showStudio();$(key).focus({preventScroll:true});note(395)};
-  $('continue').onclick=()=>{resetBrew();showBrew();note(540);window.scrollTo({top:0})};renderCup();
-}
 function summary(){return cup.colour+' '+cup.shape+' · '+cup.material+' · '+cup.size+' ml'}
 const equipment = {'Espresso':'espresso-station', 'Frothed coffee':'frother-station', 'Filter kaapi':'filter-station'};
 const settings = {dose:18, grind:'Medium', milk:'Whole milk', blend:'Balanced'};
@@ -69,16 +47,6 @@ function brewRate(){
   if(recipe==='Filter kaapi'&&phase==='decoction')return 12;
   return recipe==='Frothed coffee'?26:18;
 }
-function stationView(){
-  const atCounter=page==='brew';
-  document.querySelector('.stage').classList.toggle('counter',atCounter);
-  if(!atCounter){$('stageAction').hidden=true;return}
-  const art=phase==='whisk'?'whisk-in-cup':equipment[recipe];
-  $('machineArt').src=asset(art);
-  $('pitcherArt').hidden=!(recipe!=='Espresso'&&['pour','decoction'].includes(phase));
-  $('pitcherArt').src=asset(phase==='decoction'?'decoction-pitcher':'milk-pitcher');
-  $('stageAction').hidden=!['whisk','pour','decoction'].includes(phase);
-}
 function setMotor(mode){
   if(motor){try{motor.stop();motor.disconnect()}catch{}motor=null}
   if(!sound||!ac||!mode)return;
@@ -92,7 +60,7 @@ function setMotor(mode){
   }else{motor=ac.createOscillator();motor.type=mode==='whisk'?'triangle':'sawtooth';motor.frequency.value=mode==='grinder'?103:mode==='whisk'?166:62}
   motor.connect(filter);filter.connect(gain);gain.connect(ac.destination);motor.start();
 }
-function resetBrew(){preparedPuck=null;pausedAt=0;clearInterval(timer);timer=null;setMotor(null);phase='idle';volume=0;aeration=0;decoction=0;ready=false;taste=''}
+function resetBrew(){whiskDepth=52;foamSeconds=0;coarseSeconds=0;preparedPuck=null;pausedAt=0;clearInterval(timer);timer=null;setMotor(null);phase='idle';volume=0;aeration=0;decoction=0;ready=false;taste=''}
 function brewControls(){
   if(recipe==='Espresso')return '<div class="pair">'+select('dose','Coffee dose',['16 g','18 g','20 g'],settings.dose+' g')+select('grind','Grind', ['Fine','Medium','Coarse'],settings.grind)+'</div>'+
     '<div class="prep-entry"><button type="button" class="manual-action" id="handPrep">'+(preparedPuck?'Prepare another puck':'Prepare the puck by hand')+'</button><span>'+(preparedPuck?preparedPuck.mass.toFixed(1)+' g · '+Math.abs(preparedPuck.tilt)+'° tilt':'Grind · Weigh · Tamp')+'</span></div>';
@@ -112,40 +80,6 @@ function actionLabel(){
   if(ready)return 'Pour the milk';
   return recipe==='Frothed coffee'?'Start the frother':'Pour the decoction';
 }
-function showBrew(){
-  page='brew';stationView();
-  $('studioNav').classList.remove('active');
-  $('kicker').textContent=rooms[room][0].toUpperCase();
-  $('title').innerHTML='The Brew <em>Counter.</em>';
-  $('desc').textContent='Your cup is ready. Dial in the recipe and make your pour.';
-  $('viewlabel').textContent=phase==='done'?'SERVED':recipes[recipe].tool.toUpperCase();
-  const busy=['pour','whisk','decoction'].includes(phase),target=recipeTarget();
-  const head='<div class="panelhead"><h2>'+(phase==='done'?'Your finished brew':'Make a coffee')+'</h2>'+(busy?'':'<button id="edit" class="text-btn">Back to atelier</button>')+'</div>';
-  if(phase==='done'){
-    $('controls').innerHTML=head+'<div class="result" role="status"><h3>'+outcome+'</h3><p>'+recipe+' · '+Math.round(volume)+' ml in your '+cup.colour.toLowerCase()+' '+cup.shape.toLowerCase()+' cup.</p><p class="taste">'+taste+'</p></div><p class="panelnote">Saved to your brew journal on this device.</p><button id="again" class="primary">Brew again with this cup</button>';
-    $('again').onclick=()=>{resetBrew();showBrew()};
-  }else{
-    const buttons=Object.keys(recipes).map(name=>'<button class="recipe" data-recipe="'+name+'" aria-pressed="'+(name===recipe)+'" '+(busy?'disabled':'')+'><strong>'+name+'</strong></button>').join('');
-    $('controls').innerHTML=head+field('Brew method','<div class="station-choices">'+buttons+'</div>')+
-      '<fieldset class="recipe-fields" '+(busy||ready?'disabled':'')+'>'+brewControls()+'</fieldset>'+
-      '<p class="recipehint">'+instruction()+(target>cup.size?' This cup holds '+cup.size+' ml, so the serving will stop at the rim.':'')+'</p>'+
-      '<div class="readout" id="yield"></div><div class="meter"><i id="level"></i><mark id="targetMark"></mark></div><div class="meter-caption"><span id="meterLabel"></span><span id="meterGoal"></span></div>'+
-      '<p class="panelnote">'+summary()+'</p><div class="commit"><button class="primary" id="brew">'+actionLabel()+'</button></div>';
-    for(const el of $('controls').querySelectorAll('[data-recipe]'))el.onclick=()=>{resetBrew();recipe=el.dataset.recipe;showBrew();note(390)};
-    for(const name of ['dose','grind','milk','blend'])if($(name))$(name).onchange=e=>{
-      if(name==='dose'||name==='grind')preparedPuck=null;
-      settings[name]=name==='dose'?parseInt(e.target.value,10):e.target.value;showBrew();$(name).focus({preventScroll:true})
-    };
-    if($('handPrep'))$('handPrep').onclick=()=>openPreparationBench({
-      target:settings.dose,grind:settings.grind,onSeat:puck=>{
-        preparedPuck=puck;showBrew();note(555);$('brew').focus({preventScroll:true})
-      }
-    });
-    $('brew').onclick=doAction;updateMeter();
-  }
-  if($('edit'))$('edit').onclick=()=>{resetBrew();showStudio()};
-  renderCup();
-}
 function updateMeter(){
   const whisk=phase==='whisk',target=phase==='decoction'?concentrate():recipeTarget(),pct=whisk?aeration:100*volume/cup.size;
   const display=whisk?Math.round(aeration)+'%':Math.round(volume)+' ml';
@@ -153,7 +87,7 @@ function updateMeter(){
   $('targetMark').style.left=Math.min(99,whisk?64:100*target/cup.size)+'%';
   $('meterLabel').textContent=whisk?'Foam development':phase==='decoction'?'Decoction in cup':'Volume in cup';
   $('meterGoal').textContent=whisk?'Aim for 55–75%':'Target '+target+' ml';
-  $('stageAction').textContent=display+'  ·  '+actionLabel();
+
 }
 function doAction(){
   if(phase==='pour'){finish();return}
@@ -163,14 +97,14 @@ function doAction(){
   else if(recipe==='Filter kaapi'&&!ready)phase='decoction';
   else phase='pour';
   showBrew();setMotor(phase==='whisk'?'whisk':recipe==='Espresso'?'espresso':'liquid');
-  startTime=performance.now();startVolume=volume;let previous=-1;
-  if(matchMedia('(max-width:660px)').matches)document.querySelector('.stage').scrollIntoView({block:'start',behavior:'instant'});
+  startTime=performance.now();startVolume=volume;let previous=-1,previousElapsed=0;
+
   timer=setInterval(()=>{
     if(pausedAt)return;
     const elapsed=(performance.now()-startTime)/1000;
-    if(phase==='whisk')aeration=Math.min(100,elapsed*(settings.milk==='Oat milk'?10:13));
+    if(phase==='whisk')advanceFoam(Math.max(0,elapsed-previousElapsed));
     else volume=Math.min(cup.size,startVolume+elapsed*brewRate());
-    updateMeter();
+    previousElapsed=elapsed;updateMeter();
     const bucket=Math.floor(volume/cup.size*55);
     if(bucket!==previous){renderCup();previous=bucket}
     if(phase==='whisk'&&aeration>=100)finishPrep();
@@ -193,6 +127,7 @@ function tasting(){
     if(ratio<1.65)return 'A concentrated, short pour with a sharp finish. A little more yield would soften it.';
     return ratio>2.3?'A long shot with a softer body. Reduce the yield for a more concentrated cup.':'A rounded shot with a cocoa finish. This dose and yield make a good starting recipe.';
   }
+  if(recipe==='Frothed coffee'&&coarseSeconds>foamSeconds*.4)return 'Large bubbles break at the surface. Immerse the whisk a little deeper next time for a silkier cap.';
   if(recipe==='Frothed coffee')return aeration<55?'The milk pours thinly and leaves a light cap. Whisk a little longer for a softer texture.':aeration>75?'A thick cap sits above the coffee. Stop the frother earlier for finer foam.':'Fine foam and a soft milk texture carry through the sip.';
   const fraction=decoction/Math.max(1,volume);
   return fraction>.47?'A bold, decoction-forward cup. More milk would mellow the finish.':fraction<.23?'Mild and milky. A larger measure of decoction would bring the coffee forward.':'The decoction comes through the milk with an even, rounded finish.';
@@ -206,7 +141,6 @@ function finish(){
   journal=journal.slice(0,50);save('journal',journal);updateCount();note(720,.24);showBrew();
 }
 function updateCount(){$('count').textContent=journal.length?'('+journal.length+')':''}
-function applyRoom(){const [name,file]=rooms[room];$('roomLabel').textContent=name;$('roomCard').querySelector('img').src=asset(file);document.querySelector('.room-bg').style.backgroundImage='url("'+asset(file)+'")';if(page==='brew')$('kicker').textContent=name.toUpperCase();save('room',room)}
 function pauseClock(){
   if(timer&&!pausedAt&&['pour','whisk','decoction'].includes(phase)){pausedAt=performance.now();setMotor(null)}
 }
@@ -220,20 +154,20 @@ $('modal').addEventListener('close',resumeClock);
 function openModal(title,kicker,html){pauseClock();$('modalTitle').textContent=title;$('modalKicker').textContent=kicker;$('modalBody').innerHTML=html;$('modal').showModal()}
 function showRoom(){openModal('Choose your corner','THE ROOM','<div class="room-list">'+rooms.map(([name,file,detail],i)=>'<button class="room-option" data-room="'+i+'" aria-pressed="'+(i===room)+'"><img src="'+asset(file)+'" alt="'+detail+'"><strong>'+name+'</strong><span>'+detail+'</span></button>').join('')+'</div>');
   for(const el of $('modalBody').querySelectorAll('[data-room]'))el.onclick=()=>{room=Number(el.dataset.room);applyRoom();note();$('modal').close()}}
-$('roomNav').onclick=$('roomCard').onclick=showRoom;
+$('roomNav').onclick=showRoom;
 $('journalNav').onclick=()=>{openModal('Brew journal','YOUR COFFEE CORNER','');const root=$('modalBody');
  if(!journal.length){root.innerHTML='<p class="empty">Your first cup belongs here. Finish a brew to record its recipe, vessel and yield.</p>';return}
  for(const entry of journal){const row=document.createElement('div');row.className='journal-item';const l=document.createElement('div'),name=document.createElement('strong'),spec=document.createElement('small'),v=document.createElement('b');name.textContent=entry.recipe;spec.textContent=entry.colour+' '+entry.shape+' · '+entry.material+' · '+entry.size+' ml';v.textContent=entry.volume+' ml';l.append(name,spec);if(entry.puck&&Number.isFinite(entry.puck.mass)&&Number.isFinite(entry.puck.tilt)){const puckLine=document.createElement('small');puckLine.textContent=entry.puck.mass.toFixed(1)+' g in the basket · '+Math.abs(entry.puck.tilt)+'° tamp angle';l.append(puckLine)}if(entry.taste){const notes=document.createElement('small');notes.textContent=entry.taste;l.append(notes)}row.append(l,v);root.append(row)}};
-$('studioNav').onclick=()=>{showStudio();window.scrollTo({top:0})};$('close').onclick=()=>$('modal').close();
+$('home').onclick=$('backRoom').onclick=showRoomScene;$('close').onclick=()=>$('modal').close();
 $('modal').addEventListener('click',e=>{if(e.target===$('modal')){const b=$('modal').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('modal').close()}});
 $('rotate').onclick=()=>renderer.rotate();
 function expand(){const el=document.querySelector('.stage');const on=el.classList.toggle('enlarged');$('expand').setAttribute('aria-label',on?'Close expanded preview':'Expand cup preview');$('expand').textContent=on?'×':'⛶';document.body.style.overflow=on?'hidden':''}
 $('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.stage.enlarged'))expand()});
-$('stageAction').onclick=doAction;
-function applyFocus(){stage.style.setProperty('--room-blur',focus==='Sharp'?'0px':focus==='Soft'?'2px':'5px')}
+
+function applyFocus(){stage.style.setProperty('--plate-blur',focus==='Sharp'?'0px':focus==='Soft'?'.45px':'2px')}
 $('graphics').onclick=()=>{
   openModal('Display settings','THE WORKBENCH','<div class="setting-list">'+select('quality','Render quality',['Low','Balanced','High'],quality)+select('focus','Background focus',['Sharp','Soft','Shallow'],focus)+'</div>');
   $('quality').onchange=e=>{quality=e.target.value;save('quality',quality);renderCup()};
   $('focus').onchange=e=>{focus=e.target.value;save('focus',focus);applyFocus()};
 };
-applyFocus();applyRoom();soundLabel();updateCount();showStudio();
+applyFocus();soundLabel();updateCount();showRoomScene();
