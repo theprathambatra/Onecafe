@@ -29,7 +29,7 @@ function soundLabel(){$('sound').innerHTML=soundPath+(sound?'<path d="M15 8q5 4 
 function note(f=630,d=.12){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.026,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
 $('sound').onclick=async()=>{sound=!sound;if(sound){try{ac??=new (window.AudioContext||window.webkitAudioContext)();await ac.resume()}catch{sound=false}}soundLabel();setMotor(sound&&phase==='whisk'?'whisk':sound&&['decoction','pour'].includes(phase)?recipe==='Espresso'?'espresso':'liquid':null);note()};
 function select(id,label,values,active){return '<div class="field"><label class="label" for="'+id+'">'+label+'</label><select id="'+id+'">'+values.map(v=>'<option value="'+v+'" '+(v===active?'selected':'')+'>'+v+(id==='size'?' ml':'')+'</option>').join('')+'</select></div>'}
-function renderCup(){renderer.update({...cup,hex:colours[cup.colour].slice(1)},volume/cup.size,recipe!=='Espresso'&&ready&&phase!=='decoction'&&volume>(recipe==='Filter kaapi'?decoction:24)+2,['pour','decoction'].includes(phase),page==='brew'?stationLayout[recipe]:null,quality,phase==='pour'&&recipe!=='Espresso');
+function renderCup(){renderer.update({...cup,hex:colours[cup.colour].slice(1)},volume/cup.size,(milkStage()&&volume>latte.shot+2)||recipe!=='Espresso'&&ready&&phase!=='decoction'&&volume>(recipe==='Filter kaapi'?decoction:24)+2,['pour','decoction','milkPour'].includes(phase),page==='brew'?activeLayout():null,quality,phase==='milkPour'||phase==='pour'&&recipe!=='Espresso');
   $('cupView').setAttribute('aria-label',cup.colour+' '+cup.material+' '+cup.shape+' '+cup.type+', '+cup.size+' ml. Drag or use arrow keys to rotate.') }
 function summary(){return cup.colour+' '+cup.shape+' · '+cup.material+' · '+cup.size+' ml'}
 const equipment = {'Espresso':'espresso-station', 'Frothed coffee':'frother-station', 'Filter kaapi':'filter-station'};
@@ -60,7 +60,7 @@ function setMotor(mode){
   }else{motor=ac.createOscillator();motor.type=mode==='whisk'?'triangle':'sawtooth';motor.frequency.value=mode==='grinder'?103:mode==='whisk'?166:62}
   motor.connect(filter);filter.connect(gain);gain.connect(ac.destination);motor.start();
 }
-function resetBrew(){whiskDepth=52;foamSeconds=0;coarseSeconds=0;preparedPuck=null;pausedAt=0;clearInterval(timer);timer=null;setMotor(null);phase='idle';volume=0;aeration=0;decoction=0;ready=false;taste=''}
+function resetBrew(){latte=null;whiskDepth=52;foamSeconds=0;coarseSeconds=0;preparedPuck=null;pausedAt=0;clearInterval(timer);timer=null;setMotor(null);phase='idle';volume=0;aeration=0;decoction=0;ready=false;taste=''}
 function brewControls(){
   if(recipe==='Espresso')return '<div class="pair">'+select('dose','Coffee dose',['16 g','18 g','20 g'],settings.dose+' g')+select('grind','Grind', ['Fine','Medium','Coarse'],settings.grind)+'</div>'+
     '<div class="prep-entry"><button type="button" class="manual-action" id="handPrep">'+(preparedPuck?'Prepare another puck':'Prepare the puck by hand')+'</button><span>'+(preparedPuck?preparedPuck.mass.toFixed(1)+' g · '+Math.abs(preparedPuck.tilt)+'° tilt':'Grind · Weigh · Tamp')+'</span></div>';
@@ -96,7 +96,7 @@ function doAction(){
   if(recipe==='Frothed coffee'&&!ready){phase='whisk';volume=Math.min(24,cup.size*.30)}
   else if(recipe==='Filter kaapi'&&!ready)phase='decoction';
   else phase='pour';
-  showBrew();setMotor(phase==='whisk'?'whisk':recipe==='Espresso'?'espresso':'liquid');
+  showBrew();setMotor(phase==='milkPour'?'liquid':phase==='whisk'?'whisk':recipe==='Espresso'?'espresso':'liquid');
   startTime=performance.now();startVolume=volume;let previous=-1,previousElapsed=0;
 
   timer=setInterval(()=>{
@@ -142,12 +142,12 @@ function finish(){
 }
 function updateCount(){$('count').textContent=journal.length?'('+journal.length+')':''}
 function pauseClock(){
-  if(timer&&!pausedAt&&['pour','whisk','decoction'].includes(phase)){pausedAt=performance.now();setMotor(null)}
+  if(timer&&!pausedAt&&['pour','whisk','decoction','milkPour'].includes(phase)){pausedAt=performance.now();setMotor(null)}
 }
 function resumeClock(){
   if(!pausedAt||document.hidden||$('modal').open)return;
   startTime+=performance.now()-pausedAt;pausedAt=0;
-  setMotor(phase==='whisk'?'whisk':recipe==='Espresso'?'espresso':'liquid');
+  setMotor(phase==='milkPour'?'liquid':phase==='whisk'?'whisk':recipe==='Espresso'?'espresso':'liquid');
 }
 document.addEventListener('visibilitychange',()=>document.hidden?pauseClock():resumeClock());
 $('modal').addEventListener('close',resumeClock);
@@ -157,7 +157,7 @@ function showRoom(){openModal('Choose your corner','THE ROOM','<div class="room-
 $('roomNav').onclick=showRoom;
 $('journalNav').onclick=()=>{openModal('Brew journal','YOUR COFFEE CORNER','');const root=$('modalBody');
  if(!journal.length){root.innerHTML='<p class="empty">Your first cup belongs here. Finish a brew to record its recipe, vessel and yield.</p>';return}
- for(const entry of journal){const row=document.createElement('div');row.className='journal-item';const l=document.createElement('div'),name=document.createElement('strong'),spec=document.createElement('small'),v=document.createElement('b');name.textContent=entry.recipe;spec.textContent=entry.colour+' '+entry.shape+' · '+entry.material+' · '+entry.size+' ml';v.textContent=entry.volume+' ml';l.append(name,spec);if(entry.puck&&Number.isFinite(entry.puck.mass)&&Number.isFinite(entry.puck.tilt)){const puckLine=document.createElement('small');puckLine.textContent=entry.puck.mass.toFixed(1)+' g in the basket · '+Math.abs(entry.puck.tilt)+'° tamp angle';l.append(puckLine)}if(entry.taste){const notes=document.createElement('small');notes.textContent=entry.taste;l.append(notes)}row.append(l,v);root.append(row)}};
+ for(const entry of journal){const row=document.createElement('div');row.className='journal-item';const l=document.createElement('div'),name=document.createElement('strong'),spec=document.createElement('small'),v=document.createElement('b');name.textContent=entry.drink||entry.recipe;spec.textContent=entry.colour+' '+entry.shape+' · '+entry.material+' · '+entry.size+' ml';v.textContent=entry.volume+' ml';l.append(name,spec);if(entry.puck&&Number.isFinite(entry.puck.mass)&&Number.isFinite(entry.puck.tilt)){const puckLine=document.createElement('small');puckLine.textContent=entry.puck.mass.toFixed(1)+' g in the basket · '+Math.abs(entry.puck.tilt)+'° tamp angle';l.append(puckLine)}if(entry.taste){const notes=document.createElement('small');notes.textContent=entry.taste;l.append(notes)}row.append(l,v);root.append(row)}};
 $('home').onclick=$('backRoom').onclick=showRoomScene;$('close').onclick=()=>$('modal').close();
 $('modal').addEventListener('click',e=>{if(e.target===$('modal')){const b=$('modal').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('modal').close()}});
 $('rotate').onclick=()=>renderer.rotate();

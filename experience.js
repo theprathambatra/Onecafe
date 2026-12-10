@@ -78,7 +78,7 @@ function projection(w,h,station){
 }
 function alignWorkbench(){
   if(page!=='studio'&&page!=='brew')return;
-  const w=stage.clientWidth,h=stage.clientHeight,{zoom,cx,cy,targetX,targetY}=projection(w,h,page==='brew'?stationLayout[recipe]:null);
+  const w=stage.clientWidth,h=stage.clientHeight,{zoom,cx,cy,targetX,targetY}=projection(w,h,page==='brew'?activeLayout():null);
   for(const [key,num] of Object.entries({cx,cy,cw:zoom*2.8,ch:zoom*.84}))stage.style.setProperty('--'+key,num+'px');
   function locate(id,x,y,width,height){const b=$(id);if(!b)return;b.style.left=x+'px';b.style.top=y+'px';if(width)b.style.width=width+'px';if(height)b.style.height=height+'px'}
   locate('dropMark',targetX,targetY,zoom*2.4,zoom*.68);
@@ -105,9 +105,11 @@ function showStudio(){
 }
 function stationView(){
   const counter=page==='brew';
-  stage.classList.toggle('counter',counter);stage.classList.toggle('espresso',counter&&recipe==='Espresso');stage.classList.toggle('place-mode',counter&&!placed);
+  stage.classList.toggle('counter',counter);stage.classList.toggle('espresso',counter&&recipe==='Espresso'&&!milkStage());stage.classList.toggle('place-mode',counter&&!placed);
   stage.classList.toggle('whisking',counter&&phase==='whisk');
+  stage.classList.toggle('latte-pour',counter&&milkStage());
   if(!counter)return;
+  if(milkStage()){$('pitcherArt').src=asset('milk-pitcher');$('pitcherArt').hidden=phase!=='milkPour';return}
   if(recipe!=='Espresso')$('machineArt').src=asset(phase==='whisk'?'whisk-in-cup':equipment[recipe]);
   $('pitcherArt').hidden=!(recipe!=='Espresso'&&['pour','decoction'].includes(phase));
   if(!$('pitcherArt').hidden)$('pitcherArt').src=asset(phase==='decoction'?'decoction-pitcher':'milk-pitcher');
@@ -174,8 +176,13 @@ function showBrew(){
   heading(recipes[recipe].tool.toUpperCase(),phase==='done'?'First <em>sip.</em>':recipe==='Espresso'?'Pull a <em>shot.</em>':recipe==='Filter kaapi'?'Filter <em>kaapi.</em>':'Froth the <em>milk.</em>');
   const actions=$('objectActions'),dock=$('controls');
   actions.innerHTML='';
+  if(['milkReady','milkPour'].includes(phase)){milkCounter();return}
   if(phase==='done'){
-    dock.innerHTML='<div class="dock-left"><span class="dock-label">'+Math.round(volume)+' ml · '+recipe+'</span><h2 class="dock-title">'+outcome+'</h2></div><p class="dock-copy" role="status">'+taste+'</p><div class="dock-actions"><button id="again" class="cream-button">Brew again with this cup</button></div>';
+    dock.innerHTML='<div class="dock-left"><span class="dock-label">'+Math.round(volume)+' ml · '+(latte?'Café latte':recipe)+'</span><h2 class="dock-title">'+outcome+'</h2></div><p class="dock-copy" role="status">'+taste+'</p><div class="dock-actions"><button id="again" class="cream-button">Brew again with this cup</button></div>';
+    if(recipe==='Espresso'&&!latte&&volume>0&&cup.size-volume>=5){
+      const steam=document.createElement('button');steam.className='dark-button steam-next';steam.textContent='Steam milk for a latte';
+      steam.onclick=steamMilk;$('again').before(steam);
+    }
     $('again').onclick=()=>{resetBrew();showBrew()};
   }else{
     const label=!placed?'Set down cup':actionLabel();
