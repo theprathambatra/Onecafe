@@ -6,6 +6,7 @@ const counterTools={
 };
 const worktops={walnut:'Oiled walnut',basalt:'Honed basalt',travertine:'Travertine'};
 const fronts={fluted:'Olive fluted oak',panelled:'Flat walnut panels'};
+const cabinetColours={natural:'Original finish',oxide:'Oxide red',ink:'Ink blue'};
 const coffees={house:['House blend','Cocoa and toasted almond'],light:['Light roast','Citrus and stone fruit'],dark:['Dark roast','Molasses and dark chocolate']};
 let counterView, counter,drawerTab='worktop',pan=.5,dragStart=null;
 function readCounter(){
@@ -16,7 +17,7 @@ function readCounter(){
   for(const key of Object.keys(coffees)){
     const amount=saved.stock?.[key];stock[key]=Number.isFinite(amount)?Math.max(0,Math.min(250,amount)):250;
   }
-  return {stock,worktop:valid(worktops,saved.worktop,'walnut'),front:valid(fronts,saved.front,'fluted'),coffee:valid(coffees,saved.coffee,'house'),tools:tools.length?tools:['espresso','frother']};
+  return {stock,frontColour:valid(cabinetColours,saved.frontColour,'natural'),worktop:valid(worktops,saved.worktop,'walnut'),front:valid(fronts,saved.front,'fluted'),coffee:valid(coffees,saved.coffee,'house'),tools:tools.length?tools:['espresso','frother']};
 }
 function equipped(name){return counter.tools.some(k=>counterTools[k].recipe===name)}
 function doseBeans(){
@@ -65,6 +66,7 @@ function paintCounter(){
   if(!equipped(recipe))recipe=counterTools[counter.tools[0]].recipe;
   const bench='url("'+asset('bench-'+counter.worktop)+'")';
   document.documentElement.style.setProperty('--bench-photo',bench);
+  document.documentElement.style.setProperty('--tasting-photo','url("'+asset('tasting-'+counter.worktop)+'")');
   document.documentElement.style.setProperty('--grouphead-photo','url("'+asset('grouphead-'+counter.worktop)+'")');
   if(page!=='room')return;
   $('roomTitle').textContent='Coffee counter';
@@ -79,7 +81,8 @@ function paintCounter(){
     counterView?.attach(root,base);
   }
   layer('corner-details');
-  if(counter.front==='panelled')layer('front-panelled');
+  if(counter.frontColour!=='natural')layer('front-'+counter.front+'-'+counter.frontColour);
+  else if(counter.front==='panelled')layer('front-panelled');
   layer('placed-beans','beans-'+counter.coffee);
   counter.tools.forEach(key=>layer('placed-'+key));
   root.append(cornerButton('shelfPin','Cup shelf',[.439,.196],showShelf));
@@ -161,9 +164,24 @@ function openCounter(tab='worktop'){
       [...options.children].find(el=>el.textContent.startsWith(label))?.focus({preventScroll:true});
     };options.append(b)
   }
+  if(tab==='front'){
+    const palette=document.createElement('div');
+    palette.className='cabinet-finishes';palette.setAttribute('role','group');palette.setAttribute('aria-label','Cabinet finish');
+    for(const [key,name] of Object.entries(cabinetColours)){
+      const swatch=document.createElement('button');
+      swatch.className='cabinet-colour';swatch.dataset.finish=key;
+      swatch.textContent=name;swatch.setAttribute('aria-pressed',key===counter.frontColour);
+      swatch.onclick=()=>{
+        counter.frontColour=key;save('counter',counter);paintCounter();openCounter('front');
+        options.querySelector('[data-finish="'+key+'"]').focus({preventScroll:true});
+      };
+      palette.append(swatch);
+    }
+    options.append(palette);
+  }
   if(tab==='coffee'&&counter.stock[counter.coffee]<250){
     const fresh=document.createElement('button');fresh.className='counter-refill';fresh.textContent='Open a fresh 250 g bag';
-    fresh.onclick=()=>{counter.stock[counter.coffee]=250;save('counter',counter);openCounter('coffee')};options.append(fresh);
+    fresh.onclick=()=>{counter.stock[counter.coffee]=250;save('counter',counter);paintCounter();openCounter('coffee')};options.append(fresh);
   }
   for(const b of $('counterTabs').children)b.onclick=()=>{openCounter(b.dataset.tab);$('counterTabs').querySelector('[data-tab="'+drawerTab+'"]').focus({preventScroll:true})};
 }

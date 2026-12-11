@@ -1,5 +1,5 @@
 """Generate the original counter equipment using Blender 4.x: blender -b -P art/equipment.py."""
-import bpy, math, json
+import bpy, math, json, os
 from mathutils import Vector
 from pathlib import Path
 from bpy_extras.object_utils import world_to_camera_view
@@ -37,6 +37,38 @@ brass=mat('Brushed brass',(.64,.37,.116),.88,.23)
 ivory=mat('Ivory',(.88,.84,.72),0,.26)
 oak=mat('Oiled walnut',(.24,.096,.036),.02,.32)
 red=mat('Gauge marker',(.4,.04,.018))
+# Satin sheet steel carries directional brushing across broad highlights.
+def finish_textures():
+    tree=steel.node_tree
+    bs=tree.nodes.get('Principled BSDF')
+    bs.inputs['Anisotropic'].default_value=.38
+    coords=tree.nodes.new('ShaderNodeTexCoord')
+    grain=tree.nodes.new('ShaderNodeVectorMath')
+    grain.operation='MULTIPLY'
+    grain.inputs[1].default_value=(1.1,2.0,115.0)
+    tree.links.new(coords.outputs['Object'],grain.inputs[0])
+    texture=tree.nodes.new('ShaderNodeTexNoise')
+    texture.inputs['Scale'].default_value=12
+    texture.inputs['Detail'].default_value=1.5
+    tree.links.new(grain.outputs[0],texture.inputs[0])
+    rough=tree.nodes.new('ShaderNodeValToRGB')
+    rough.color_ramp.elements[0].color=(.17,.17,.17,1)
+    rough.color_ramp.elements[1].color=(.36,.36,.36,1)
+    tree.links.new(texture.outputs['Fac'],rough.inputs[0])
+    tree.links.new(rough.outputs[0],bs.inputs['Roughness'])
+    tree=oak.node_tree
+    coords=tree.nodes.new('ShaderNodeTexCoord')
+    stretch=tree.nodes.new('ShaderNodeVectorMath');stretch.operation='MULTIPLY'
+    stretch.inputs[1].default_value=(12,12,1.3)
+    grain=tree.nodes.new('ShaderNodeTexNoise');grain.inputs['Scale'].default_value=4
+    grain.inputs['Distortion'].default_value=.34
+    tree.links.new(coords.outputs['Object'],stretch.inputs[0]);tree.links.new(stretch.outputs[0],grain.inputs[0])
+    tone=tree.nodes.new('ShaderNodeValToRGB')
+    tone.color_ramp.elements[0].color=(.042,.018,.008,1)
+    tone.color_ramp.elements[1].color=(.36,.16,.061,1)
+    tree.links.new(grain.outputs['Fac'],tone.inputs[0])
+    tree.links.new(tone.outputs[0],tree.nodes.get('Principled BSDF').inputs['Base Color'])
+finish_textures()
 objects=[]
 def finish(o,m,bevel=0,smooth=False):
     o.data.materials.append(m);objects.append(o)
@@ -72,7 +104,12 @@ def dial(x,y,z):
     for k in range(11):
         a=(-132+k*26.4)*pi/180
         rod((x+.18*sin(a),y-.057,z+.18*cos(a)),(x+.22*sin(a),y-.057,z+.22*cos(a)),.006,rubber)
-    rod((x-.1,y-.069,z-.04),(x+.132,y-.069,z+.088),.01,red);cyl((x,y-.072,z),.024,.014,rubber,axis)
+    for k,val in [(0,'0'),(2,'3'),(4,'6'),(6,'9'),(8,'12'),(10,'15')]:
+        a=(-132+k*26.4)*pi/180
+        letters(val,(x+.145*sin(a),y-.063,z+.145*cos(a)-.018),.046,rubber)
+    if os.environ.get('CORNER_PART')!='grouphead':
+        rod((x+.03,y-.069,z+.026),(x-.128,y-.069,z-.115),.009,red)
+    cyl((x,y-.072,z),.018,.014,rubber,axis)
     letters('bar',(x,y-.071,z-.096),.056,rubber)
 def light(p,power,size,col,target=(0,0,1.5),second=None):
     bpy.ops.object.light_add(type='AREA',location=p);l=bpy.context.object;l.data.energy=power;l.data.color=col;l.data.shape='RECTANGLE';l.data.size=size;l.data.size_y=second or size;l.rotation_euler=(Vector(target)-l.location).to_track_quat('-Z','Y').to_euler()
@@ -112,9 +149,21 @@ def machine():
     box((.1,-.93,3.03),(.68,.18,.10),rubber,.044)
     for x in [-1.48,1.40]:
         cyl((x,-.95,2.98),.12,.16,chrome,(0,-1,0));cyl((x,-1.10,2.98),.19,.22,rubber,(0,-1,0))
+    for x in [-1.48,1.40]:
+        cyl((x,-1.218,2.98),.137,.012,rubber,(0,-1,0),.006)
+        box((x,-1.229,3.094),(.014,.007,.064),ivory,.005)
+    letters('BREW',(.1,-.843,3.134),.061,rubber)
     for r,z,h,m in [(.42,2.69,.17,chrome),(.38,2.54,.13,steel),(.43,2.43,.12,chrome),(.36,2.32,.10,steel),(.24,2.24,.10,chrome),(.065,2.14,.14,chrome)]:
         cyl((0,-.47,z),r,h,m)
-    rod((.31,-.47,2.43),(.82,-.57,2.41),.064,chrome);rod((.75,-.56,2.41),(1.56,-.77,2.35),.095,oak)
+    rod((.31,-.47,2.43),(.82,-.57,2.41),.064,chrome)
+    # Turned wooden handle, with a radius at the butt and a metal ferrule.
+    o=vessel([(.018,0),(.078,.014),(.083,.10),(.078,.18),(.086,.34),
+              (.100,.61),(.105,.73),(.091,.79),(.069,.815),(.01,.824)],oak,0,0)
+    start=Vector((.76,-.56,2.41))
+    direction=Vector((.81,-.21,-.06)).normalized()
+    o.rotation_euler=direction.to_track_quat('Z','Y').to_euler()
+    o.location=start
+    cyl(start+direction*.047,.085,.085,chrome,direction,.009)
     rod((1.35,-.53,2.8),(1.51,-.79,2.28),.055,chrome);rod((1.51,-.79,2.28),(1.37,-.98,1.34),.045,chrome);cyl((1.37,-.98,1.34),.063,.13,steel)
     for x in [-1.48,1.40]:
         for k in range(20):

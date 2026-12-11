@@ -5,7 +5,7 @@ const shelfCups=[
   {type:'Mug',x:.597,colour:'Chalk',shape:'Straight'},
   {type:'Tumbler',x:.829,colour:'Ink',shape:'Straight'}
 ];
-let sampleGroup='colour',placed=false,dragX=0,dragY=0;
+let inspecting=false,sampleGroup='colour',placed=false,dragX=0,dragY=0;
 function setView(view){
   closeCounter();$('roomNav').hidden=view!=='room';page=view;document.body.dataset.view=view;
   const roomView=view==='room'||view==='shelf';
@@ -45,6 +45,10 @@ function placePins(){
   });
 }
 function projection(w,h,station){
+  if(inspecting&&page==='brew'&&phase==='done'){
+    const zoom=Math.min(w*.27,h*.31);
+    return {zoom,targetX:w*.5,targetY:h*.59,cx:w*.5,cy:h*.59};
+  }
   const square=Math.min(w,h)*.98, photo=station===stationLayout.Espresso;
   const ih=Math.max(h,w/1.5);
   const zoom=photo?ih*groupheadLayout.zoom:station?square/station.scale*.79:Math.min(h*.204,w*.19);
@@ -54,6 +58,17 @@ function projection(w,h,station){
   const direction=w<661&&targetX>w*.56?-1:1;
   const offset=loose?direction*Math.min(w*.22,205):0;
   return {zoom,targetX,targetY,cx:targetX+offset+(loose?dragX:0),cy:targetY+(loose?h*.025+dragY:0)};
+}
+function updatePressureGauge(){
+  if(page!=='brew'||recipe!=='Espresso'||milkStage()||!groupheadLayout.gauge)return;
+  const [pivot,right,up]=groupheadLayout.gauge;
+  const w=stage.clientWidth,h=stage.clientHeight,plateH=Math.max(h,w/1.5),plateW=1.5*plateH;
+  const settled={Fine:9.4,Medium:9,Coarse:7.5}[settings.grind]-.14*Math.abs(preparedPuck?.tilt??0);
+  const pressure=phase==='pour'?settled*(1-Math.exp(-shotSeconds/2)):0;
+  const angle=(-132+264*pressure/15)*Math.PI/180;
+  const dx=plateW*((right[0]-pivot[0])*Math.sin(angle)+(up[0]-pivot[0])*Math.cos(angle));
+  const dy=plateH*((right[1]-pivot[1])*Math.sin(angle)+(up[1]-pivot[1])*Math.cos(angle));
+  Object.assign($('pressureNeedle').style,{left:(w*.5+(pivot[0]-.5)*plateW)+'px',top:(h*.5+(pivot[1]-.5)*plateH)+'px',width:Math.hypot(dx,dy)+'px',height:Math.max(1,plateH*.0024)+'px',transform:'translateY(-50%) rotate('+Math.atan2(dy,dx)+'rad)'});
 }
 function alignWorkbench(){
   if(page!=='studio'&&page!=='brew')return;
@@ -66,6 +81,9 @@ function alignWorkbench(){
   const actionX=recipe==='Espresso'?w*.5+imageH*1.5*(groupheadLayout.control[0]-.5):w*.55;
   const actionY=recipe==='Espresso'?h*.5+imageH*(groupheadLayout.control[1]-.5):h*.43;
   locate('appliance',Math.max(77,Math.min(w-77,actionX)),Math.max(90,Math.min(h-45,actionY)));
+  updatePressureGauge();
+  if(phase==='whisk')alignWhisk();
+  if($('pourGrip'))alignMilkPitcher();
   renderer.redraw();
 }
 function heading(title){$('sceneTitle').textContent=title}
@@ -84,14 +102,31 @@ function showStudio(){
 }
 function stationView(){
   const counter=page==='brew';
+  stage.classList.toggle('inspecting',counter&&phase==='done'&&inspecting);
   stage.classList.toggle('counter',counter);stage.classList.toggle('espresso',counter&&recipe==='Espresso'&&!milkStage());stage.classList.toggle('place-mode',counter&&!placed);
   stage.classList.toggle('whisking',counter&&phase==='whisk');
   stage.classList.toggle('latte-pour',counter&&milkStage());
+  $('wandArt').hidden=$('milkSurface').hidden=phase!=='whisk'||!counter;
   if(!counter)return;
-  if(milkStage()){$('pitcherArt').src=asset('milk-pitcher');$('pitcherArt').hidden=phase!=='milkPour';return}
-  if(recipe!=='Espresso')$('machineArt').src=asset(phase==='whisk'?'whisk-in-cup':equipment[recipe]);
+  $('pitcherArt').style.transform='';
+  if(milkStage()){$('pitcherArt').src=asset('milk-pitcher');$('pitcherArt').hidden=phase==='done';return}
+  if(recipe!=='Espresso')$('machineArt').src=asset(phase==='whisk'?'frothing-pitcher':equipment[recipe]);
   $('pitcherArt').hidden=!(recipe!=='Espresso'&&['pour','decoction'].includes(phase));
   if(!$('pitcherArt').hidden)$('pitcherArt').src=asset(phase==='decoction'?'decoction-pitcher':'milk-pitcher');
+}
+function alignWhisk(){
+  const grip=$('immersion');
+  if(!grip)return;
+  const size=$('equipment').clientWidth;
+  const travel=(whiskDepth-24)*.0011;
+  // The tip disappears below the measured milk plane as the handle descends.
+  $('wandArt').style.transform='translateY('+(travel*100)+'%)';
+  $('wandArt').style.clipPath='inset(0 0 '+((1-frothingLayout.surface[1]+travel)*100)+'% 0)';
+  Object.assign(grip.style,{
+    left:(stage.clientWidth/2+(frothingLayout.grip[0]-.5)*size)+'px',
+    top:(stage.clientHeight*.46+(frothingLayout.grip[1]-.5+travel)*size)+'px',
+    width:Math.max(48,size*.09)+'px',height:Math.max(52,size*.22)+'px'
+  });
 }
 function seatCup(){placed=true;dragX=dragY=0;showBrew();$('appliance')?.focus({preventScroll:true})}
 function bindCarry(){
@@ -131,42 +166,80 @@ function advanceFoam(seconds){
   foamSeconds+=seconds;
   if(depth<.23)coarseSeconds+=seconds;
 }
-function whiskControl(){
-  const travel=document.createElement('label');
-  travel.className='wand-depth';
-  travel.innerHTML='<span>Wand depth</span><input id="immersion" aria-label="Wand depth" type="range" min="10" max="90" step="1"><output id="wandNote"></output>';
-  $('objectActions').append(travel);
-  const control=$('immersion');
-  control.value=whiskDepth;
-  function describe(){
-    whiskDepth=Number(control.value);
-    const sound=whiskDepth<23?'Surface · sputtering':whiskDepth>70?'Deep · rolling milk':'Just below surface';
-    control.setAttribute('aria-valuetext',sound);
-    $('wandNote').textContent=sound;
-    $('machineArt').style.transform='translateY('+((whiskDepth-52)*.095)+'%)';
+function drawMilkSurface(){
+  const canvas=$('milkSurface'),ctx=canvas.getContext('2d');
+  const size=320;
+  if(canvas.width!==size){canvas.width=canvas.height=size}
+  ctx.setTransform(size,0,0,size,0,0);
+  ctx.clearRect(0,0,1,1);
+  const [x,y]=frothingLayout.surface;
+  const radius=frothingLayout.edge[0]-x;
+  const air=aeration/100,depth=whiskDepth/100;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(radius,radius*.38);
+  ctx.beginPath();ctx.ellipse(0,0,.89,.89,0,0,2*Math.PI);ctx.clip();
+  // The depression deepens as the head goes under. Fine foam collects at the rim.
+  const well=ctx.createRadialGradient(0,-.03,0,0,-.03,.78);
+  well.addColorStop(0,'rgba(86,64,42,'+(.12+.25*depth)+')');
+  well.addColorStop(.58,'rgba(154,133,105,.11)');well.addColorStop(1,'rgba(244,232,206,0)');
+  ctx.fillStyle=well;ctx.fillRect(-1,-1,2,2);
+  for(let i=0;i<4;i++){
+    const a=i*1.6+(foamSeconds*.95)%6.28;
+    ctx.beginPath();ctx.arc(0,0,.25+i*.125,a,a+1.35);ctx.lineWidth=.026;
+    ctx.strokeStyle='rgba(255,249,230,'+(.19+.1*air)+')';ctx.stroke();
   }
-  control.oninput=describe;describe();
+  for(let i=0;i<Math.floor(air*72);i++){
+    const a=i*2.39996+.07*Math.sin(foamSeconds+i);
+    const r=.57+.31*((i*47)%59)/59;
+    ctx.beginPath();ctx.arc(r*Math.cos(a),r*Math.sin(a),.013+(i%4)*.004+(depth<.23?.012:0),0,2*Math.PI);
+    ctx.fillStyle=i%4?'#eae0ce':'#c9baa3';ctx.fill();
+  }
+  ctx.restore();
+}
+function whiskControl(){
+  const grip=document.createElement('button');
+  grip.id='immersion';grip.type='button';grip.setAttribute('role','slider');
+  grip.setAttribute('aria-label','Frother immersion');grip.setAttribute('aria-orientation','vertical');
+  grip.setAttribute('aria-valuemin','10');grip.setAttribute('aria-valuemax','90');
+  $('objectActions').append(grip);$('wandArt').src=asset('immersion-whisk');
+  function move(v){
+    whiskDepth=Math.max(10,Math.min(90,Math.round(v)));
+    const note=whiskDepth<23?'Breaking the surface':whiskDepth>70?'Deep in the milk':'Below the surface';
+    grip.setAttribute('aria-valuenow',whiskDepth);grip.setAttribute('aria-valuetext',note);
+    $('meterLabel').textContent=note;alignWhisk();drawMilkSurface();
+  }
+  let start=null;
+  grip.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;start={y:e.clientY,depth:whiskDepth};grip.setPointerCapture(e.pointerId)};
+  grip.onpointermove=e=>{if(start)move(start.depth+(e.clientY-start.y)/Math.max(.5,$('equipment').clientWidth*.0016))};
+  grip.onpointerup=grip.onpointercancel=()=>{start=null};
+  grip.onkeydown=e=>{
+    const values={ArrowUp:whiskDepth-5,ArrowDown:whiskDepth+5,Home:10,End:90};
+    if(Object.hasOwn(values,e.key)){e.preventDefault();move(values[e.key])}
+  };
+  move(whiskDepth);
 }
 function showBrew(){
   if(page!=='brew')setView('brew');stationView();
   $('backRoom').innerHTML='Counter';$('backRoom').onclick=showRoomScene;
   $('machineArt').style.transform='';
   const busy=phase!=='idle'&&phase!=='done';
-  heading(recipes[recipe].tool);
+  heading(inspecting?'Cup detail':milkStage()?'Milk pitcher':recipes[recipe].tool);
   const actions=$('objectActions'),dock=$('controls');
   actions.innerHTML='';
   if(['milkReady','milkPour'].includes(phase)){milkCounter();return}
   if(phase==='done'){
-    dock.innerHTML='<div class="dock-left"><span class="dock-label">'+Math.round(volume)+' ml · '+(latte?'Café latte':recipe)+'</span><h2 class="dock-title">'+outcome+'</h2></div><p class="dock-copy" role="status">'+taste+'</p><div class="dock-actions"><button id="again" class="cream-button">Brew again with this cup</button></div>';
+    dock.innerHTML='<div class="dock-left"><span class="dock-label">'+Math.round(volume)+' ml · '+(latte?'Café latte':recipe)+'</span><h2 class="dock-title">'+outcome+'</h2></div><p class="dock-copy" role="status">'+taste+'</p><div class="dock-actions"><button id="inspectDrink" class="dock-link" aria-pressed="'+inspecting+'">'+(inspecting?'Counter view':'Look into cup')+'</button><button id="again" class="cream-button">Brew again with this cup</button></div>';
     if(recipe==='Espresso'&&!latte&&volume>0&&cup.size-volume>=5){
       const steam=document.createElement('button');steam.className='dark-button steam-next';steam.textContent='Steam milk for a latte';
       steam.onclick=steamMilk;$('again').before(steam);
     }
+    $('inspectDrink').onclick=()=>{inspecting=!inspecting;showBrew();$('inspectDrink').focus({preventScroll:true})};
     $('again').onclick=()=>{resetBrew();showBrew()};
   }else{
     const label=!placed?'Set down cup':actionLabel();
-    const lead=!placed?'Place your cup':phase==='whisk'?'Frothing milk':phase==='decoction'?'Measure the decoction':phase==='pour'?'Pouring':ready?'Add the milk':recipe;
-    const hint=!placed?'Slide the cup into position, or tap to set it down.':busy?'':instruction();
+    const lead=!placed?'Place your cup':phase==='whisk'?'Frothing milk':phase==='decoction'?'Measure the decoction':phase==='pour'?(recipe==='Espresso'?'Pulling espresso':'Pouring'):ready?'Add the milk':recipe;
+    const hint=!placed?'Slide the cup into position, or tap to set it down.':phase==='whisk'?'Drag the frother handle up or down to change the foam.':busy?'':ready?'Pour into the cup, then stop at the serving you want.':instruction();
     dock.innerHTML='<div class="dock-left"><span class="dock-label">'+cup.colour+' '+cup.shape+' · '+cup.size+' ml</span><h2 class="dock-title">'+lead+'</h2><p class="dock-copy">'+hint+'</p></div><div class="dock-center" id="gauge"><div class="target-read"><b class="read-volume" id="yield"></b><span id="meterGoal"></span></div><div class="meter"><i id="level"></i><mark id="targetMark"></mark></div><small id="meterLabel"></small></div><div class="dock-actions">'+(!busy&&!ready?'<button class="dock-link" id="methods">Equipment</button><button class="dock-link" id="adjust">Recipe</button>'+(recipe==='Espresso'&&placed?'<button class="dock-link" id="prepare">Grind &amp; tamp</button>':''):'')+'<button id="brew" class="cream-button">'+label+'</button></div>';
     $('gauge').hidden=!placed;$('brew').onclick=placed?doAction:seatCup;
     if($('methods'))$('methods').onclick=methods;if($('adjust'))$('adjust').onclick=adjustBrew;if($('prepare'))$('prepare').onclick=prepare;

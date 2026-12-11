@@ -6,8 +6,9 @@ from equipment import *
 from mathutils import Matrix
 rng=random.Random(72)
 scene.render.resolution_x=1440;scene.render.resolution_y=900
-scene.cycles.samples=40;scene.cycles.use_denoising=False
-scene.render.image_settings.quality=89
+scene.cycles.samples=160;scene.cycles.use_denoising=False
+scene.cycles.adaptive_threshold=.032
+scene.render.image_settings.quality=94
 world=scene.world.node_tree
 env=world.nodes.new('ShaderNodeTexEnvironment')
 env.image=bpy.data.images.load(str(next(Path(bpy.utils.system_resource('DATAFILES')).glob('studiolights/world/interior.exr'))))
@@ -39,6 +40,10 @@ box((0,2.98,2.6),(21,.23,11),wall)
 for j in range(4):
     for i in range(-8,9):
         box((i*1.12+(j%2)*.56,2.79,j*.43+.17),(1.109,.074,.418),rng.choice(tile),.022)
+# Warm task light, recessed into the underside of the wood shelf.
+light((-.55,2.31,3.56),165,8.6,(1,.65,.34),target=(-.55,2.72,1.3),second=.075)
+# A floor behind the cabinet remains visible at the limits of the counter camera.
+box((0,.1,-2.72),(27,18,.16),wood,.015)
 slab=box((0,.2,-.115),(12.6,4.25,.23),wood,.055)
 cab_start=len(objects)
 box((0,.32,-1.35),(12.42,3.91,2.38),front,.035)
@@ -51,6 +56,40 @@ joinery=objects[cab_start:].copy()
 box((-.6,2.32,3.67),(10.7,1.02,.14),wood,.035)
 for x in [-4.8,3.55]:
     rod((x,2.69,3.12),(x,1.98,3.58),.038,brass)
+# Two small framed prints on the plaster above the backsplash.
+# A raised moulding shades the paper and catches the same side light as the cups.
+frame_oak=texture(mat('Waxed picture frame',(.19,.085,.035),0,.39),
+                  (.052,.023,.009),(.32,.15,.058),5,(.5,6,3),.004)
+rag=mat('Uncoated print paper',(.76,.69,.54),0,.85)
+vermilion=mat('Burnt sienna ink',(.31,.068,.021),0,.81)
+forest=mat('Dark green ink',(.054,.095,.057),0,.82)
+def framed_paper(x,z,w,h):
+    y=2.79
+    box((x,y-.04,z),(w,.058,h),frame_oak,.014)
+    box((x,y-.075,z),(w-.086,.01,h-.086),rag,.003)
+    for a in [-1,1]:
+        box((x+a*(w-.04)/2,y-.080,z),(.04,.075,h),frame_oak,.006)
+        box((x,y-.080,z+a*(h-.04)/2),(w-.043,.075,.04),frame_oak,.006)
+    return y-.09
+def ink_stroke(points,ink,width):
+    curve=bpy.data.curves.new('Printed line','CURVE')
+    curve.dimensions='3D';curve.bevel_depth=width;curve.bevel_resolution=1
+    line=curve.splines.new('POLY');line.points.add(len(points)-1)
+    for pt,xyz in zip(line.points,points):pt.co=(*xyz,1)
+    ob=bpy.data.objects.new('Ink on paper',curve);scene.collection.objects.link(ob);finish(ob,ink)
+x,z=-3.87,2.69
+y=framed_paper(x,z,1.24,1.49)
+cyl((x-.10,y-.014,z+.12),.346,.008,vermilion,(0,-1,0))
+for j in range(5):
+    pts=[(x-.44+i*.022,y-.022,z-.27+j*.046+.082*sin(i*.16+j*.12)) for i in range(41)]
+    ink_stroke(pts,forest,.009)
+letters('S E R R A',(x,y-.026,z-.51),.080,forest)
+x,z=-2.36,2.58
+y=framed_paper(x,z,1.22,1.16)
+for j in range(6):
+    pts=[(x-.37+j*.13+.115*sin(i*pi/22),y-.012,z-.28+i*.028) for i in range(23)]
+    ink_stroke(pts,forest,.027)
+letters('BOTANICA',(x,y-.02,z-.403),.068,forest)
 def tableware(x,y,z,r,h,m,handle=True):
     vessel([(.01,z),(.50*r,z),(.54*r,z+.042),(.67*r,z+.078),(.84*r,z+h*.44),(r,z+h-.034),(r,z+h),(.96*r,z+h+.01),(.91*r,z+h-.025),(.78*r,z+h*.47),(.50*r,z+.13),(.01,z+.12)],m,x,y)
     if handle:
@@ -156,10 +195,20 @@ if os.environ.get('CORNER_PART')=='depth':
     (out.parent/'corner-depth.js').write_text("const counterDepth='"+base64.b64encode(bytes(depth)).decode()+"';\n")
     print('Counter projection',[(k,proj(pt)) for k,pt in [('espresso',(.55,.30,1.75)),('frother',(-1.86,-.17,1.4)),('filter',(2.72,.2,1.3)),('shelf',(-1.32,2.18,4.02)),('coffee',(-3.18,1.26,.8))]])
     raise SystemExit
+if os.environ.get('CORNER_PART')=='tasting':
+    # The tasting spot is clear of the machine, with the same slab and window lighting.
+    scene.render.resolution_x=1000;scene.render.resolution_y=680
+    scene.cycles.samples=64
+    look=Vector((1.3,-.16,0));cam.data.type='ORTHO';cam.data.ortho_scale=4.5
+    cam.location=look+Vector((.45,-2.6,4.57))
+    cam.rotation_euler=(look-cam.location).to_track_quat('-Z','Y').to_euler()
+    for name,material in [('walnut',wood),('basalt',stone),('travertine',trav)]:
+        slab.data.materials[0]=material;render('tasting-'+name)
+    raise SystemExit
 if os.environ.get('CORNER_PART')=='grouphead':
     # A level tray and a plumb spout project onto the same pixel column.
     scene.render.resolution_x=1200;scene.render.resolution_y=800
-    scene.cycles.samples=72
+    scene.cycles.samples=176
     cam.data.type='ORTHO';cam.data.ortho_scale=4.42
     aim=Vector((.55,.25-.47*.76,1.30))
     cam.location=aim+Vector((.62,-7.0,2.50))
@@ -168,21 +217,29 @@ if os.environ.get('CORNER_PART')=='grouphead':
     bpy.context.view_layer.update()
     coord=lambda z: proj((.55,.25-.47*.76,.012+z*.76))
     layout={'cup':coord(.57),'spout':coord(2.07),'control':proj((.55+.1*.76,.25-.93*.76,.012+3.03*.76)),'zoom':.139}
+    # Centre and two basis vectors calibrate the live gauge needle on the tilted panel.
+    gauge=Vector((.55,.25,.012))+.76*Vector((-1.02,-.907,3.15))
+    layout['gauge']=[proj(gauge),proj(gauge+Vector((.14,0,0))),proj(gauge+Vector((0,0,.14)))]
     (out.parent/'grouphead-layout.js').write_text('const groupheadLayout = '+json.dumps(layout,indent=2)+';\n')
     for name,material in [('walnut',wood),('basalt',stone),('travertine',trav)]:
         slab.data.materials[0]=material;render('grouphead-'+name)
     raise SystemExit
 if os.environ.get('CORNER_PART')=='joinery':
+    # Composite the cabinet finish under the actual edge of the worktop.
     for o in base:o.hide_render=o not in joinery
-    # Keep the invisible underside of the worktop from revealing the cabinet carcass.
     slab.hide_render=False;slab.is_holdout=True
-    for o in joinery:
-        if o.type=='MESH' and o.data.materials[0]==front:
-            if o.dimensions.x<.08:o.hide_render=True
-            else:o.data.materials[0]=wood
-    render('front-panelled')
+    panels=[o for o in joinery if o.type=='MESH' and o.data.materials[0]==front]
+    finishes={'oxide':mat('Oxide lacquer',(.21,.078,.043),0,.32),
+              'ink':mat('Ink blue lacquer',(.032,.055,.078),0,.31)}
+    for style in ('fluted','panelled'):
+        for name,material in [('natural',wood if style=='panelled' else front),*finishes.items()]:
+            if name=='natural' and style=='fluted':continue
+            for o in panels:
+                o.hide_render=style=='panelled' and o.dimensions.x<.08
+                o.data.materials[0]=material
+            render('front-'+style+('' if name=='natural' else '-'+name))
     raise SystemExit
-for name,m in [('walnut',wood),('basalt',stone),('travertine',trav)]:
+for name,m in ([] if os.environ.get('CORNER_PART')=='espresso' else [('walnut',wood),('basalt',stone),('travertine',trav)]):
     slab.data.materials[0]=m;render('corner-'+name)
     saved=cam.matrix_world.copy();cam.location=(1.2,-4.8,2.28);cam.rotation_euler=(Vector((0,.55,.42))-cam.location).to_track_quat('-Z','Y').to_euler()
     render('bench-'+name);cam.matrix_world=saved;bpy.context.view_layer.update()
@@ -190,6 +247,7 @@ for name,m in [('walnut',wood),('basalt',stone),('travertine',trav)]:
 for o in base:o.hide_render=True
 slab.hide_render=False;slab.is_shadow_catcher=True;slab.data.materials[0]=wood
 for name,items in parts:
+    if os.environ.get('CORNER_PART')=='espresso' and name!='espresso':continue
     for o in items:o.hide_render=False
     render('placed-'+name)
     for o in items:o.hide_render=True

@@ -2,17 +2,19 @@
 function makeCupRenderer(canvas) {
   const gl = canvas.getContext('webgl', {alpha:true,antialias:true,premultipliedAlpha:false});
   const ctx = gl ? null : canvas.getContext('2d');
+  canvas.dataset.backend=gl?"WebGL":"software";
   const tau = 2*Math.PI;
-  let angle = -.33, design, fill=0, foam=false, pouring=false, milkStream=false, station=null, quality='High', staticKey='', shell=null, volumes=[], geometry, buffer, program, frame=0, height, radius;
+  let milkArt=null, pourPose=null;
+  let angle = -.33, design, fill=0, foam=false, pouring=false, milkStream=false, station=null, quality='High', staticKey='', shell=null, volumes=[], geometry, rasterBase=null, buffer, program, frame=0, height, radius;
   const defaults = {Stoneware:[.13,.49],Porcelain:[.03,.72],Enamel:[.015,.87]};
   const clamp = (x,a,b)=>Math.max(a,Math.min(x,b));
   const norm = v=>{const d=Math.hypot(...v)||1;return v.map(x=>x/d)};
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   if(gl){
-    const vs='attribute vec3 p,n;attribute vec4 m;uniform vec4 camera;uniform vec2 origin;varying vec3 N,P,local;varying vec4 M;void main(){float c=cos(camera.x),s=sin(camera.x);mat3 rot=mat3(c,0.,-s,0.,1.,0.,s,0.,c);P=rot*p;N=rot*n;local=p;M=m;float depth=P.z*.91+P.y*.415;float persp=1./(1.-depth*camera.w);gl_Position=vec4(P.x*camera.y*persp+origin.x,(P.y*.91-P.z*.415)*camera.z*persp+origin.y,-depth*.14,1.);}';
-    const fs=`precision highp float;varying vec3 N,P,local;varying vec4 M;uniform vec3 tint;uniform vec2 glaze;uniform sampler2D reflectionMap;
+    const vs='attribute vec3 p,n;attribute vec4 m;uniform vec4 camera;uniform vec2 origin,tilt;varying vec3 N,P,local;varying vec4 M;void main(){float c=cos(camera.x),s=sin(camera.x);mat3 rot=mat3(c,0.,-s,0.,1.,0.,s,0.,c);P=rot*p;N=rot*n;local=p;M=m;float depth=P.z*tilt.x+P.y*tilt.y;float persp=1./(1.-depth*camera.w);gl_Position=vec4(P.x*camera.y*persp+origin.x,(P.y*tilt.x-P.z*tilt.y)*camera.z*persp+origin.y,-depth*.14,1.);}';
+    const fs=`precision highp float;varying vec3 N,P,local;varying vec4 M;uniform vec3 tint;uniform vec2 glaze,tilt;uniform sampler2D reflectionMap;
     float h(vec3 p){p=fract(p*.3183099+vec3(.11,.27,.42));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-    void main(){vec3 n=normalize(N),eye=normalize(vec3(0.,.415,.91)-P*.055),r=reflect(-eye,n);
+    void main(){vec3 n=normalize(N),eye=normalize(vec3(0.,tilt.y,tilt.x)-P*.055),r=reflect(-eye,n);
       float t=M.x,ao=M.y,g=glaze.y;vec3 base=tint;
       if(t>.5&&t<1.5){base=mix(vec3(.83,.825,.78),tint,.10);g=.56;}
       if(t>1.5&&t<2.5){base=vec3(.62,.43,.29);g=.03;}
@@ -32,7 +34,7 @@ function makeCupRenderer(canvas) {
       }
       if(t>3.5&&t<4.5){
         base=mix(vec3(.20,.105,.054),vec3(.70,.46,.245),M.w);
-        if(M.z>.5)base=mix(vec3(.68,.51,.34),vec3(.92,.85,.72),M.w);
+        base=mix(base,mix(vec3(.68,.51,.34),vec3(.92,.85,.72),M.w),M.z);
         g=mix(.72,.28,M.w);
       }
       vec3 key=normalize(vec3(-.67,.9,.7));float d=max(dot(n,key),0.);
@@ -80,10 +82,12 @@ function makeCupRenderer(canvas) {
     const factor=Math.cbrt(design.size/({Espresso:80,Cappuccino:220,Mug:320,Tumbler:300}[design.type]));
     [radius,height]=sizes[design.type].map(x=>x*factor);
     const vertices=[], seg=gl?160:120, base=.098;
-    function surface(cols,rows,at){
+    function surface(cols,rows,at,normalAt){
       const grid=[];
       for(let j=0;j<=rows;j++){let row=[];for(let i=0;i<=cols;i++){
-        const u=i/cols,v=j/rows, a=at(u,v),d=.00015, b=at(u+d,v),c=at(u-d,v),e=at(u,Math.min(1,v+d)),f=at(u,Math.max(0,v-d));
+        const u=i/cols,v=j/rows, a=at(u,v),d=.00015;
+        if(normalAt){row.push([...a.slice(0,3),...normalAt(u,v),...a.slice(3,6),a[6]??0]);continue}
+        const b=at(u+d,v),c=at(u-d,v),e=at(u,Math.min(1,v+d)),f=at(u,Math.max(0,v-d));
         const normal=norm(cross(e.slice(0,3).map((x,k)=>x-f[k]),b.slice(0,3).map((x,k)=>x-c[k])));
         row.push([...a.slice(0,3),...normal,...a.slice(3,6),a[6]??0]);}grid.push(row)}
       for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=grid[j][i],b=grid[j][i+1],c=grid[j+1][i],d=grid[j+1][i+1];vertices.push(...a,...c,...b,...b,...c,...d)}
@@ -149,8 +153,14 @@ function makeCupRenderer(canvas) {
     const frac=clamp(fill,0,1);
     const slice=Math.max(1,volumes.findIndex(v=>v>=frac));
     const q=.012+.953*(slice-1+(frac-volumes[slice-1])/(volumes[slice]-volumes[slice-1]))/96;
+    const rr=(bodyRad(q)-lip*2)*Math.min(1,q*9+.01);
+    const liquidY=base+.155+q*(height-.1);
+    const spoutY=station?(station.origin[1]-station.spout[1])*station.scale/(.91*.79):height+1;
+    const travel=milkArt?Math.max(0,spoutY-Math.max(top+.09,liquidY+.16))*milkArt.lower:0;
+    const offset=milkArt?rr*milkArt.side:0;
+    pourPose={travel,x:offset,angle};
     if(fill>.001){
-      const rr=(bodyRad(q)-lip*2)*Math.min(1,q*9+.01);
+
       // Crema catches along the meniscus and breaks into uneven patches through the centre.
       surface(seg,16,(u,v)=>{
         const r=1-v*.999,a=u*tau,x=r*Math.cos(a),z=r*Math.sin(a);
@@ -158,13 +168,18 @@ function makeCupRenderer(canvas) {
         const streak=Math.sin(8*z+4*drift+1.4*Math.sin(5*x-2*z));
         const edge=Math.pow(r,9);
         const coverage=clamp((foam?.71:.33)+.19*drift+.13*streak+.34*edge,0,1);
-        return [...ring(rr*r,base+.155+q*(height-.1)+.014*edge,a,4,.88+.12*v,foam?1:0),coverage];
+        const pattern=milkArt?sampleFoam(milkArt,x,z):0;
+        const milk=milkArt?Math.min(1,milkArt.mix+pattern*(1-milkArt.mix)):Number(foam);
+        return [...ring(rr*r,liquidY+.014*edge,a,4,.88+.12*v,milk),coverage+(1-coverage)*pattern];
+      },(u,v)=>{
+        const slope=-.126*Math.pow(1-v*.999,8)/Math.max(.01,rr);
+        return norm([slope*Math.cos(tau*u),1,slope*Math.sin(tau*u)]);
       });
     }
     if(pouring){
       const bottom=base+.155+q*(height-.1);
       const upper=station===stationLayout.Espresso?(groupheadLayout.cup[1]-groupheadLayout.spout[1])/(groupheadLayout.zoom*.91):station?(station.origin[1]-station.spout[1])*station.scale/(.91*.79):height+1;
-      surface(16,1,(u,v)=>{const r=.014+.013*v;return [r*Math.cos(tau*u),bottom+(upper-bottom)*v,r*Math.sin(tau*u),4,.96,milkStream?1:0,milkStream?.91:.17]});
+      surface(16,1,(u,v)=>{const r=.014+.013*v;return [offset*Math.cos(angle)+r*Math.cos(tau*u),bottom+(upper-travel-bottom)*v,offset*Math.sin(angle)+r*Math.sin(tau*u),4,.96,milkStream?1:0,milkStream?.91:.17]});
     }
     geometry=new Float32Array(shell.length+vertices.length);geometry.set(shell);geometry.set(vertices,shell.length);
     if(gl){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW)}
@@ -173,40 +188,53 @@ function makeCupRenderer(canvas) {
   function draw(){
     frame=0;if(!geometry)return;
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-    const dpi=Math.min(devicePixelRatio||1,quality==='Low'?.72:quality==='Balanced'?1:gl?1.7:1.25);
+    const pixelLimit=gl?Infinity:Math.sqrt(1700000/(w*h));
+    const dpi=Math.min(devicePixelRatio||1,quality==='Low'?1:quality==='Balanced'?1.15:gl?1.7:1.3,pixelLimit);
     if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){canvas.width=Math.round(w*dpi);canvas.height=Math.round(h*dpi)}
+    const inspect=inspecting&&page==='brew'&&phase==='done';
+    const vertical=inspect?.50:.91,depthAxis=inspect?.866:.415;
     const {zoom,cx:ox,cy:oy}=projection(w,h,station);
     const sx=zoom*2/w, sy=zoom*2/h;
     const perspective=station?0:.055;
     const rgb=design.hex.match(/\w\w/g).map(x=>parseInt(x,16)/255);
-    if(gl){gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    if(gl){gl.uniform2f(gl.getUniformLocation(program,'tilt'),vertical,depthAxis);gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.uniform4f(gl.getUniformLocation(program,'camera'),angle,sx,sy,perspective);gl.uniform2f(gl.getUniformLocation(program,'origin'),ox/w*2-1,1-oy/h*2);gl.uniform3fv(gl.getUniformLocation(program,'tint'),rgb);
       gl.uniform2f(gl.getUniformLocation(program,'glaze'),defaults[design.material][0],design.finish==='Gloss'?.85:defaults[design.material][1]*.65);gl.drawArrays(gl.TRIANGLES,0,geometry.length/10);return}
     // Barycentric interpolation and a depth buffer keep the glaze smooth in software mode.
-    const W=canvas.width,H=canvas.height,image=ctx.createImageData(W,H),pixels=image.data;
-    const depths=new Float32Array(W*H);depths.fill(-Infinity);
+    const W=canvas.width,H=canvas.height;
+    // Only liquid changes during a stationary pour. Reuse the opaque cup's colour
+    // and depth so the stream still disappears behind the near side of the rim.
+    const cacheKey=[W,H,zoom,ox,oy,perspective,vertical,angle,staticKey,design.hex,design.finish,probeWidth].join('/');
+    const reuse=rasterBase?.key===cacheKey;
+    const image=ctx.createImageData(W,H),pixels=image.data,depths=new Float32Array(W*H);
+    if(reuse){pixels.set(rasterBase.pixels);depths.set(rasterBase.depths)}
+    else depths.fill(-Infinity);
     const cos=Math.cos(angle),sin=Math.sin(angle),g=geometry,screenScale=zoom*dpi;
     const clay=design.material==='Stoneware',gloss=design.finish==='Gloss'?.85:defaults[design.material][1]*.65;
     const palette=[rgb,[.83,.825,.78],[.60,.42,.28],rgb.map((v,i)=>v*.76+[.72,.68,.54][i]*.24),[.44,.247,.111],[.074,.081,.09]];
     const points=new Float32Array(24);
-    for(let k=0;k<g.length;k+=30){
+    function rememberShell(){
+      rasterBase={key:cacheKey,pixels:pixels.slice(),depths:depths.slice()};
+    }
+    for(let k=reuse?shell.length:0;k<g.length;k+=30){
+      if(!reuse&&k===shell.length)rememberShell();
       for(let j=0;j<3;j++){
         const i=k+j*10,l=j*8,x=cos*g[i]+sin*g[i+2],z=-sin*g[i]+cos*g[i+2],y=g[i+1];
-        const nx=cos*g[i+3]+sin*g[i+5],ny=g[i+4],nz=-sin*g[i+3]+cos*g[i+5],depth=z*.91+y*.415,p=1/(1-depth*perspective);
-        points[l]=ox*dpi+x*screenScale*p;points[l+1]=oy*dpi-(y*.91-z*.415)*screenScale*p;points[l+2]=depth;
+        const nx=cos*g[i+3]+sin*g[i+5],ny=g[i+4],nz=-sin*g[i+3]+cos*g[i+5],depth=z*vertical+y*depthAxis,p=1/(1-depth*perspective);
+        points[l]=ox*dpi+x*screenScale*p;points[l+1]=oy*dpi-(y*vertical-z*depthAxis)*screenScale*p;points[l+2]=depth;
         const type=Math.round(g[i+6]),ao=g[i+7],coverage=g[i+9];
         let color=palette[type];
         if(type===4){
-          const milk=g[i+8]>.5,lo=milk?[.68,.51,.34]:[.20,.105,.054],hi=milk?[.92,.85,.72]:[.70,.46,.245];
-          color=lo.map((channel,k)=>channel+(hi[k]-channel)*coverage);
+          const milk=g[i+8],dark=[.20,.105,.054],crema=[.70,.46,.245],tan=[.68,.51,.34],cream=[.92,.85,.72];
+          color=dark.map((v,k)=>(v+(crema[k]-v)*coverage)*(1-milk)+(tan[k]+(cream[k]-tan[k])*coverage)*milk);
         }
         const shine=type===2?.08:type===1?.64:type===4?.72-.44*coverage:type===5?.83:gloss;
-        const light=Math.max(0,-.50*nx+.67*ny+.54*nz),facing=ny*.415+nz*.91,rx=2*facing*nx,ry=2*facing*ny-.415;
+        const light=Math.max(0,-.50*nx+.67*ny+.54*nz),facing=ny*depthAxis+nz*vertical,rx=2*facing*nx,ry=2*facing*ny-depthAxis;
         const pane=Math.exp(-(((rx+.54)/.35)**4)-(((ry-.35)/.62)**4))*(1-.68*Math.exp(-(((rx+.54)/.025)**2)));
         const strip=Math.exp(-(((rx-.83)/.12)**2)-(((ry-.22)/.64)**4));
         const fresnel=(1-clamp(facing,0,1))**3;
         const highlight=((.53*pane+.38*strip)*(.47+fresnel)*shine+fresnel*.115)*ao;
-        const rz=2*facing*nz-.91;
+        const rz=2*facing*nz-vertical;
         const pu=Math.min(probeWidth-1,Math.floor((.5+Math.atan2(rz,rx)/tau)*probeWidth));
         const pv=Math.min(probeHeight-1,Math.floor((.5-Math.asin(clamp(ry,-1,1))/Math.PI)*probeHeight));
         const probeIndex=4*(pv*probeWidth+Math.max(0,pu));
@@ -232,6 +260,7 @@ function makeCupRenderer(canvas) {
         }
       }
     }
+    if(!reuse&&shell.length===g.length)rememberShell();
     ctx.putImageData(image,0,0);
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
@@ -239,5 +268,5 @@ function makeCupRenderer(canvas) {
   canvas.onpointermove=e=>{if(start){angle=start.a+(e.clientX-start.x)*.014;schedule()}};
   canvas.onpointerup=canvas.onpointercancel=()=>{start=null};canvas.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();angle+=(e.key==='ArrowRight'?1:-1)*.17;schedule()}};
   new ResizeObserver(schedule).observe(canvas);
-  return {redraw:schedule,update(d,amount=0,milk=false,running=false,scene=null,preset='High',milkFlow=false){milkStream=milkFlow;station=scene;quality=preset;design=d;fill=amount;foam=milk;pouring=running;rebuild()},rotate(){angle+=Math.PI/4;schedule()}};
+  return {redraw:schedule,getPourPose:()=>({...pourPose,angle}),update(d,amount=0,milk=false,running=false,scene=null,preset='High',milkFlow=false,art=null){milkArt=art;milkStream=milkFlow;station=scene;quality=preset;design=d;fill=amount;foam=milk;pouring=running;rebuild()},rotate(){angle+=Math.PI/4;schedule()}};
 }

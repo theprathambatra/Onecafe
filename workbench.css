@@ -101,3 +101,26 @@ body .scene-header,body[data-view=room] .scene-header{
   .dock-copy{font-size:13px}
 }
 @media(max-width:355px){body .scene-header,body[data-view=room] .scene-header{gap:8px}.scene-header nav{gap:7px}.scene-header .wordmark{font-size:18px}}
+
+#milkSurface{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#immersion{position:absolute;pointer-events:auto;transform:translate(-50%,-50%) rotate(-11deg);touch-action:none;cursor:ns-resize;border:0;background:transparent;border-radius:18px}
+
+#pourGrip{position:absolute;transform:translate(-50%,-50%);border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:grab;border-radius:22px}
+#pourGrip:active{cursor:grabbing}
+.stage.whisking #equipment:before{content:'';position:absolute;left:13%;top:73%;width:28%;height:7%;border-radius:50%;background:radial-gradient(ellipse,#392c1b80,transparent 72%)}
+
+#pressureNeedle{display:none;position:absolute;transform-origin:0 50%;border-radius:50% 75% 75% 50%;background:#753c2e;pointer-events:none}
+.espresso #pressureNeedle{display:block}
+#pressureNeedle:before{content:'';position:absolute;left:-1.5px;top:50%;width:4px;height:4px;transform:translateY(-50%);background:#434139;border-radius:50%}
+
+#counterChoices:has(.cabinet-finishes){flex-wrap:wrap}
+.cabinet-finishes{display:flex;gap:4px;align-items:center;flex-wrap:wrap;padding-left:10px;border-left:1px solid var(--rule)}
+.cabinet-colour{min-height:40px;display:inline-flex;align-items:center;gap:6px;padding:6px 9px;color:var(--quiet);font:400 13px var(--sans)}
+.cabinet-colour:before{content:'';width:13px;height:13px;border-radius:50%;background:linear-gradient(135deg,#85836c,#676950);border:1px solid #0002}
+.cabinet-colour[data-finish=oxide]:before{background:#94583f}.cabinet-colour[data-finish=ink]:before{background:#384554}
+.cabinet-colour[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+@media(max-width:660px){.cabinet-finishes{padding-left:0;border:0;flex-basis:100%}}
+
+.stage.inspecting #stagePlate{background-image:var(--tasting-photo);filter:none}
+.stage.inspecting .contact{height:calc(var(--ch)*2.1);transform:translate(-49%,-48%);opacity:.65}
+.stage.inspecting #equipment,.stage.inspecting #pressureNeedle{visibility:hidden}
